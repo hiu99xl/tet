@@ -1,6 +1,6 @@
 // Build: src/index.html (readable) -> index.html (minified + obfuscated)
 // Run with: npm run build
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, copyFile } from 'node:fs/promises';
 import JavaScriptObfuscator from 'javascript-obfuscator';
 import { minify } from 'html-minifier-terser';
 
@@ -40,4 +40,10 @@ const out = await minify(html, {
 });
 
 await writeFile(new URL('./index.html', import.meta.url), out);
+
+const assets = ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'];
+await Promise.all(assets.map(name =>
+  copyFile(new URL(`./src/${name}`, import.meta.url), new URL(`./${name}`, import.meta.url))
+));
+
 console.log(`built index.html — ${(out.length / 1024).toFixed(1)} KB (source: ${(src.length / 1024).toFixed(1)} KB)`);
