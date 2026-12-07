@@ -80,13 +80,36 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .day.today{outline:3px solid var(--ink);outline-offset:2px}
 .legend{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-top:12px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.fs{position:fixed;right:max(14px,2vw);bottom:max(14px,2vw);z-index:60;width:42px;height:42px;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid rgba(255,208,90,.4);background:rgba(24,2,6,.6);color:var(--gold);cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.75;transition:opacity .2s,transform .2s,background .2s}
-.fs[hidden]{display:none}
-.fs:hover,.fs:focus-visible{opacity:1;background:rgba(24,2,6,.85);transform:translateY(-1px)}
-.fs svg{width:20px;height:20px}
+.fab{position:fixed;bottom:max(14px,2vw);z-index:60;width:42px;height:42px;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid rgba(255,208,90,.4);background:rgba(24,2,6,.6);color:var(--gold);cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.75;transition:opacity .2s,transform .2s,background .2s}
+.fab[hidden]{display:none}
+.fab:hover,.fab:focus-visible{opacity:1;background:rgba(24,2,6,.85);transform:translateY(-1px)}
+.fab svg{width:20px;height:20px}
+.fs{right:max(14px,2vw)}
+.wish-fab{right:calc(max(14px,2vw) + 52px)}
 .fs .i-exit{display:none}
 .fs.on .i-enter{display:none}
 .fs.on .i-exit{display:block}
+.wish{position:fixed;right:max(14px,2vw);bottom:calc(max(14px,2vw) + 56px);z-index:65;width:min(360px,calc(100vw - 28px));height:min(520px,calc(100svh - 96px));display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:light-dark(#fff,#140a0c);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35);transform-origin:bottom right;animation:wishIn .18s ease-out}
+.wish[hidden]{display:none}
+.wish-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;background:linear-gradient(180deg,var(--red),var(--red2));color:#fff}
+.wish-t{font-weight:800;font-size:15px}
+.wish-x{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:13px;line-height:1;cursor:pointer}
+.wish-x:hover{background:rgba(255,255,255,.24)}
+.wish-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.wish-day{align-self:center;font-size:12px;color:var(--muted);background:var(--line);padding:3px 10px;border-radius:999px}
+.msg{max-width:84%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;animation:msgIn .22s ease-out both;animation-delay:calc(var(--i,0) * 55ms)}
+.msg .b{padding:9px 12px;border-radius:14px 14px 14px 4px;background:var(--line);font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.msg .t{font-size:11px;color:var(--muted);padding:0 4px}
+.msg.mine{align-self:flex-end;align-items:flex-end}
+.msg.mine .b{background:var(--red);color:#fff;border-radius:14px 14px 4px 14px}
+.wish-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.wish-in{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:14px;outline:none}
+.wish-in:focus{border-color:var(--red2)}
+.wish-send{padding:0 16px;border:0;border-radius:999px;background:var(--red);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.wish-send:hover{background:var(--red2)}
+@keyframes wishIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.wish,.msg{animation:none}}
 /* in fullscreen, show only the countdown and let it fill the screen */
 html:fullscreen .hero{min-height:100svh}
 html:fullscreen main,html:fullscreen footer{display:none}
@@ -149,10 +172,26 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 </main>
 <footer class="band"><div class="wrap">Đồng hồ dùng giờ trên máy của bạn. Nếu máy lệch giờ, kết quả cũng lệch theo.</div></footer>
 
-<button class="fs" id="fs" type="button" hidden title="Toàn màn hình" aria-label="Toàn màn hình">
+<button class="fab fs" id="fs" type="button" hidden title="Toàn màn hình" aria-label="Toàn màn hình">
   <svg class="i-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
   <svg class="i-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
 </button>
+
+<button class="fab wish-fab" id="wishBtn" type="button" aria-expanded="false" aria-controls="wish" title="Lời chúc" aria-label="Mở lời chúc">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg>
+</button>
+
+<section class="wish" id="wish" role="dialog" aria-label="Lời chúc" hidden>
+  <header class="wish-h">
+    <span class="wish-t">Lời chúc</span>
+    <button class="wish-x" id="wishClose" type="button" aria-label="Đóng">✕</button>
+  </header>
+  <div class="wish-log" id="wishLog" aria-live="polite"></div>
+  <form class="wish-form" id="wishForm">
+    <input class="wish-in" id="wishInput" type="text" maxlength="120" placeholder="Gửi lời chúc…" autocomplete="off" aria-label="Nhập lời chúc">
+    <button class="wish-send" type="submit">Gửi</button>
+  </form>
+</section>
 
 <script>
 {
@@ -328,6 +367,65 @@ if (canFs){
 } else {
   fsBtn.remove();
 }
+
+// wishes chat
+const wishBtn = $('wishBtn'), wishPanel = $('wish'), wishLog = $('wishLog');
+const wishForm = $('wishForm'), wishInput = $('wishInput'), wishClose = $('wishClose');
+const WISHES = [
+  'An khang thịnh vượng, vạn sự như ý 🌸',
+  'Mã đáo thành công, tấn tài tấn lộc',
+  'Sức khỏe dồi dào, gia đình hạnh phúc',
+  'Vạn sự hanh thông, một năm rộng mở',
+  'Xuân an, tâm an, vạn sự an'
+];
+const WKEY = 'tet:wishes';
+const clock = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+function storedWishes(){
+  try { const v = JSON.parse(localStorage.getItem(WKEY)); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function rememberWish(text){
+  try { const list = storedWishes(); list.push(text); localStorage.setItem(WKEY, JSON.stringify(list.slice(-40))); } catch {}
+}
+function bubble(text, mine, i){
+  const m = document.createElement('div');
+  m.className = 'msg' + (mine ? ' mine' : '');
+  if (i != null) m.style.setProperty('--i', i);
+  const b = document.createElement('div'); b.className = 'b'; b.textContent = text;
+  const t = document.createElement('div'); t.className = 't'; t.textContent = clock();
+  m.append(b, t);
+  wishLog.append(m);
+  wishLog.scrollTop = wishLog.scrollHeight;
+}
+let wishReady = false, wishShown = false;
+function setWish(on){
+  wishShown = on;
+  wishPanel.hidden = !on;
+  wishBtn.setAttribute('aria-expanded', String(on));
+  if (!on) return;
+  if (!wishReady){
+    wishReady = true;
+    const day = document.createElement('div'); day.className = 'wish-day'; day.textContent = 'Hôm nay';
+    wishLog.append(day);
+    WISHES.forEach((w, i) => bubble(w, false, i));
+    storedWishes().forEach(w => bubble(w, true));
+  }
+  wishLog.scrollTop = wishLog.scrollHeight;
+  setTimeout(() => wishInput.focus(), 30);
+}
+wishBtn.addEventListener('click', () => setWish(!wishShown));
+wishClose.addEventListener('click', () => { setWish(false); wishBtn.focus(); });
+wishForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = wishInput.value.trim();
+  if (!text) return;
+  bubble(text, true);
+  rememberWish(text);
+  wishInput.value = '';
+  wishInput.focus();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && wishShown) setWish(false);
+});
 
 branch();
 tick();

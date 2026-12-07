@@ -28,7 +28,9 @@ const obfuscated = JavaScriptObfuscator.obfuscate(script[1], {
   unicodeEscapeSequence: false
 }).getObfuscatedCode();
 
-const html = src.replace(script[0], `<script>${obfuscated}</script>`);
+// NOTE: use a function replacement — the obfuscated code can contain "$'"
+// which String.replace would expand into "the text after the match"
+const html = src.replace(script[0], () => `<script>${obfuscated}</script>`);
 
 const out = await minify(html, {
   collapseWhitespace: true,
