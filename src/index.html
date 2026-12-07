@@ -97,12 +97,28 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .wish-x:hover{background:rgba(255,255,255,.24)}
 .wish-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
 .wish-day{align-self:center;font-size:12px;color:var(--muted);background:var(--line);padding:3px 10px;border-radius:999px}
-.msg{max-width:84%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;animation:msgIn .22s ease-out both;animation-delay:calc(var(--i,0) * 55ms)}
+.msg{display:flex;gap:8px;width:100%;animation:msgIn .22s ease-out both}
+.msg .ava{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;margin-top:2px}
+.msg .body{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:84%}
+.msg .who{font-size:11px;color:var(--muted);padding:0 4px}
 .msg .b{padding:9px 12px;border-radius:14px 14px 14px 4px;background:var(--line);font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .msg .t{font-size:11px;color:var(--muted);padding:0 4px}
-.msg.mine{align-self:flex-end;align-items:flex-end}
+.msg.mine{justify-content:flex-end}
+.msg.mine .body{align-items:flex-end}
 .msg.mine .b{background:var(--red);color:#fff;border-radius:14px 14px 4px 14px}
-.wish-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.wish-empty{margin:auto;text-align:center;color:var(--muted);font-size:13px;padding:20px}
+.wish-foot{border-top:1px solid var(--line)}
+.wish-auth{display:flex;flex-direction:column;gap:8px;padding:12px}
+.wish-auth[hidden],.wish-user[hidden]{display:none}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#1f1f1f;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.gbtn:hover{background:#f2f2f2}
+.gbtn svg{width:18px;height:18px;flex:none}
+.wish-note{margin:0;font-size:12px;color:var(--muted);text-align:center}
+.wish-me{display:flex;align-items:center;gap:8px;padding:10px 12px 0;font-size:12px;color:var(--muted)}
+.wish-me img{width:20px;height:20px;border-radius:50%;object-fit:cover}
+.wish-me .name{font-weight:600;color:var(--ink);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wish-out{margin-left:auto;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0}
+.wish-form{display:flex;gap:8px;padding:10px 12px 12px}
 .wish-in{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:14px;outline:none}
 .wish-in:focus{border-color:var(--red2)}
 .wish-send{padding:0 16px;border:0;border-radius:999px;background:var(--red);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
@@ -187,10 +203,26 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
     <button class="wish-x" id="wishClose" type="button" aria-label="Đóng">✕</button>
   </header>
   <div class="wish-log" id="wishLog" aria-live="polite"></div>
-  <form class="wish-form" id="wishForm">
-    <input class="wish-in" id="wishInput" type="text" maxlength="120" placeholder="Gửi lời chúc…" autocomplete="off" aria-label="Nhập lời chúc">
-    <button class="wish-send" type="submit">Gửi</button>
-  </form>
+  <div class="wish-foot">
+    <div class="wish-auth" id="wishAuth">
+      <button class="gbtn" id="googleBtn" type="button">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.4 5.4 2.5 13.3l7.8 6.1C12.2 13.4 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-2.8-.4-4.1H24v7.8h12.7c-.3 2.1-1.6 5.2-4.6 7.3l7.1 5.5c4.2-3.9 6.9-9.6 6.9-16.5z"/><path fill="#FBBC05" d="M10.3 28.6A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.1.8-4.6l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.5 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.4-8.3 2.4-6.4 0-11.8-3.9-13.8-9.3l-7.8 6.1C6.4 42.6 14.6 48 24 48z"/></svg>
+        Đăng nhập bằng Google
+      </button>
+      <p class="wish-note" id="wishNote">Đăng nhập bằng Google để gửi lời chúc</p>
+    </div>
+    <div class="wish-user" id="wishUser" hidden>
+      <div class="wish-me">
+        <img id="wishAva" alt="">
+        <span class="name" id="wishName"></span>
+        <button class="wish-out" id="wishOut" type="button">Đăng xuất</button>
+      </div>
+      <form class="wish-form" id="wishForm">
+        <input class="wish-in" id="wishInput" type="text" maxlength="200" placeholder="Gửi lời chúc…" autocomplete="off" aria-label="Nhập lời chúc">
+        <button class="wish-send" type="submit">Gửi</button>
+      </form>
+    </div>
+  </div>
 </section>
 
 <script>
@@ -368,61 +400,21 @@ if (canFs){
   fsBtn.remove();
 }
 
-// wishes chat
-const wishBtn = $('wishBtn'), wishPanel = $('wish'), wishLog = $('wishLog');
-const wishForm = $('wishForm'), wishInput = $('wishInput'), wishClose = $('wishClose');
-const WISHES = [
-  'An khang thịnh vượng, vạn sự như ý 🌸',
-  'Mã đáo thành công, tấn tài tấn lộc',
-  'Sức khỏe dồi dào, gia đình hạnh phúc',
-  'Vạn sự hanh thông, một năm rộng mở',
-  'Xuân an, tâm an, vạn sự an'
-];
-const WKEY = 'tet:wishes';
-const clock = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-function storedWishes(){
-  try { const v = JSON.parse(localStorage.getItem(WKEY)); return Array.isArray(v) ? v : []; } catch { return []; }
-}
-function rememberWish(text){
-  try { const list = storedWishes(); list.push(text); localStorage.setItem(WKEY, JSON.stringify(list.slice(-40))); } catch {}
-}
-function bubble(text, mine, i){
-  const m = document.createElement('div');
-  m.className = 'msg' + (mine ? ' mine' : '');
-  if (i != null) m.style.setProperty('--i', i);
-  const b = document.createElement('div'); b.className = 'b'; b.textContent = text;
-  const t = document.createElement('div'); t.className = 't'; t.textContent = clock();
-  m.append(b, t);
-  wishLog.append(m);
-  wishLog.scrollTop = wishLog.scrollHeight;
-}
-let wishReady = false, wishShown = false;
+// wishes panel open/close (content and auth are handled by the firebase module)
+const wishBtn = $('wishBtn'), wishPanel = $('wish'), wishClose = $('wishClose');
+let wishShown = false;
 function setWish(on){
   wishShown = on;
   wishPanel.hidden = !on;
   wishBtn.setAttribute('aria-expanded', String(on));
   if (!on) return;
-  if (!wishReady){
-    wishReady = true;
-    const day = document.createElement('div'); day.className = 'wish-day'; day.textContent = 'Hôm nay';
-    wishLog.append(day);
-    WISHES.forEach((w, i) => bubble(w, false, i));
-    storedWishes().forEach(w => bubble(w, true));
-  }
-  wishLog.scrollTop = wishLog.scrollHeight;
-  setTimeout(() => wishInput.focus(), 30);
+  setTimeout(() => {
+    const f = wishPanel.querySelector('.gbtn, .wish-in');
+    if (f && f.offsetParent) f.focus();
+  }, 30);
 }
 wishBtn.addEventListener('click', () => setWish(!wishShown));
 wishClose.addEventListener('click', () => { setWish(false); wishBtn.focus(); });
-wishForm.addEventListener('submit', e => {
-  e.preventDefault();
-  const text = wishInput.value.trim();
-  if (!text) return;
-  bubble(text, true);
-  rememberWish(text);
-  wishInput.value = '';
-  wishInput.focus();
-});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && wishShown) setWish(false);
 });
@@ -430,6 +422,175 @@ document.addEventListener('keydown', e => {
 branch();
 tick();
 setInterval(tick, 250);
+}
+</script>
+
+<script type="module">
+// Firebase config — replace with the values from your Firebase project
+// (Project settings → General → Your apps → Web app). See README.
+const CFG = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const configured = CFG.projectId && !/^YOUR_/.test(CFG.projectId);
+const $ = id => document.getElementById(id);
+const log = $('wishLog'), authBox = $('wishAuth'), userBox = $('wishUser');
+const gbtn = $('googleBtn'), note = $('wishNote'), form = $('wishForm');
+const input = $('wishInput'), ava = $('wishAva'), nameEl = $('wishName'), outBtn = $('wishOut');
+const p2 = n => String(n).padStart(2, '0');
+const hhmm = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const dayLabel = d => {
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return 'Hôm nay';
+  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+};
+
+function setNote(text){ note.textContent = text; }
+
+function showEmpty(text){
+  log.textContent = '';
+  const el = document.createElement('div');
+  el.className = 'wish-empty';
+  el.textContent = text;
+  log.append(el);
+}
+
+if (!configured){
+  authBox.hidden = true;
+  showEmpty('Chưa cấu hình Firebase — lời chúc sẽ hiện ở đây sau khi cài đặt.');
+} else {
+  boot().catch(err => {
+    console.error(err);
+    setNote('Không tải được Firebase: ' + (err && err.message ? err.message : err));
+  });
+}
+
+async function boot(){
+  const [appM, authM, dbM] = await Promise.all([
+    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
+    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
+  ]);
+
+  const app = appM.initializeApp(CFG);
+  const auth = authM.getAuth(app);
+  const db = dbM.getFirestore(app);
+
+  gbtn.addEventListener('click', async () => {
+    setNote('');
+    try {
+      await authM.signInWithPopup(auth, new authM.GoogleAuthProvider());
+    } catch (e) {
+      setNote(e.code === 'auth/unauthorized-domain'
+        ? 'Domain này chưa được cho phép trong Firebase Auth.'
+        : 'Đăng nhập thất bại: ' + e.code);
+    }
+  });
+
+  outBtn.addEventListener('click', () => authM.signOut(auth));
+
+  authM.onAuthStateChanged(auth, user => {
+    authBox.hidden = !!user;
+    userBox.hidden = !user;
+    if (!user) return;
+    nameEl.textContent = user.displayName || 'Bạn';
+    if (user.photoURL){
+      ava.src = user.photoURL;
+      ava.referrerPolicy = 'no-referrer';
+      ava.hidden = false;
+    } else {
+      ava.hidden = true;
+    }
+  });
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    const user = auth.currentUser;
+    if (!text || !user) return;
+    input.value = '';
+    try {
+      await dbM.addDoc(dbM.collection(db, 'wishes'), {
+        text: text.slice(0, 200),
+        uid: user.uid,
+        name: user.displayName || 'Ẩn danh',
+        photo: user.photoURL || '',
+        createdAt: dbM.serverTimestamp()
+      });
+    } catch (err) {
+      input.value = text;
+      setNote('Không gửi được: ' + err.code);
+    }
+  });
+
+  const q = dbM.query(
+    dbM.collection(db, 'wishes'),
+    dbM.orderBy('createdAt', 'desc'),
+    dbM.limit(50)
+  );
+
+  dbM.onSnapshot(q, snap => {
+    const rows = [];
+    snap.forEach(d => rows.push(d.data()));
+    render(rows.reverse(), auth.currentUser);
+  }, err => setNote('Không tải được lời chúc: ' + err.code));
+
+  function render(rows, me){
+    log.textContent = '';
+    if (!rows.length){
+      showEmpty('Chưa có lời chúc nào — hãy là người đầu tiên.');
+      return;
+    }
+    let last = '';
+    rows.forEach(r => {
+      const d = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate() : new Date();
+      const key = d.toDateString();
+      if (key !== last){
+        last = key;
+        const div = document.createElement('div');
+        div.className = 'wish-day';
+        div.textContent = dayLabel(d);
+        log.append(div);
+      }
+      bubble(r, me && r.uid === me.uid, d);
+    });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function bubble(r, mine, d){
+    const m = document.createElement('div');
+    m.className = 'msg' + (mine ? ' mine' : '');
+    if (!mine && r.photo){
+      const im = document.createElement('img');
+      im.className = 'ava';
+      im.src = r.photo;
+      im.alt = '';
+      im.referrerPolicy = 'no-referrer';
+      m.append(im);
+    }
+    const body = document.createElement('div');
+    body.className = 'body';
+    if (!mine && r.name){
+      const who = document.createElement('div');
+      who.className = 'who';
+      who.textContent = r.name;
+      body.append(who);
+    }
+    const b = document.createElement('div');
+    b.className = 'b';
+    b.textContent = r.text || '';
+    const t = document.createElement('div');
+    t.className = 't';
+    t.textContent = hhmm(d);
+    body.append(b, t);
+    m.append(body);
+    log.append(m);
+  }
 }
 </script>
 </body>
