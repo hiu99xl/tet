@@ -80,6 +80,13 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .day.today{outline:3px solid var(--ink);outline-offset:2px}
 .legend{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-top:12px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.fs{position:fixed;right:max(14px,2vw);bottom:max(14px,2vw);z-index:60;width:42px;height:42px;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid rgba(255,208,90,.4);background:rgba(24,2,6,.6);color:var(--gold);cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.75;transition:opacity .2s,transform .2s,background .2s}
+.fs[hidden]{display:none}
+.fs:hover,.fs:focus-visible{opacity:1;background:rgba(24,2,6,.85);transform:translateY(-1px)}
+.fs svg{width:20px;height:20px}
+.fs .i-exit{display:none}
+.fs.on .i-enter{display:none}
+.fs.on .i-exit{display:block}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding-block:20px}
 @media(max-width:720px){.now{max-width:100%}.branch{width:62vw;opacity:.55}.grid{grid-template-columns:minmax(0,1fr)}.days{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px}}
 @media(max-width:600px){.count{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}.unit:nth-child(3){border-left:0}.num{font-size:clamp(64px,22vw,110px)}.hero{min-height:auto}.bar{padding-top:40px;padding-bottom:4px}.offhead .v{white-space:normal}table{font-size:13px}th{font-size:12px}th,td{padding:8px 5px}td{white-space:normal}.day{padding:10px 4px}.day .n{font-size:21px}.day .w,.day .l{font-size:12px}}
@@ -136,6 +143,11 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
   </div>
 </main>
 <footer class="band"><div class="wrap">Đồng hồ dùng giờ trên máy của bạn. Nếu máy lệch giờ, kết quả cũng lệch theo.</div></footer>
+
+<button class="fs" id="fs" type="button" hidden title="Toàn màn hình" aria-label="Toàn màn hình">
+  <svg class="i-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  <svg class="i-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+</button>
 
 <script>
 {
@@ -288,6 +300,28 @@ function branch(){
   s += pts.map(([x,y,r]) => flower(x,y,r,rnd()*72)).join('');
   s += [[120,270],[205,320],[300,240],[395,130]].map(([x,y]) => `<ellipse cx="${x}" cy="${y}" rx="5" ry="8" fill="#ffd2dc" transform="rotate(${(rnd()*90)|0} ${x} ${y})"/>`).join('');
   $('branch').innerHTML = s;
+}
+
+// fullscreen toggle
+const fsBtn = $('fs');
+const canFs = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+if (canFs){
+  const cur = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const sync = () => {
+    const on = !!cur();
+    fsBtn.classList.toggle('on', on);
+    fsBtn.title = on ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+    fsBtn.setAttribute('aria-label', fsBtn.title);
+  };
+  fsBtn.hidden = false;
+  fsBtn.addEventListener('click', () => {
+    if (cur()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement);
+  });
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+} else {
+  fsBtn.remove();
 }
 
 branch();
