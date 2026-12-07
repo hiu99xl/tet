@@ -128,8 +128,10 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 @media(prefers-reduced-motion:reduce){.wish,.msg{animation:none}}
 /* in fullscreen, show only the countdown and let it fill the screen */
 html:fullscreen .hero{min-height:100svh}
+html:fullscreen .hero .wrap{padding-bottom:64px}
 html:fullscreen main,html:fullscreen footer{display:none}
 html:-webkit-full-screen .hero{min-height:100svh}
+html:-webkit-full-screen .hero .wrap{padding-bottom:64px}
 html:-webkit-full-screen main,html:-webkit-full-screen footer{display:none}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding-block:20px}
 @media(max-width:720px){.now{max-width:100%}.branch{width:62vw;opacity:.55}.grid{grid-template-columns:minmax(0,1fr)}.days{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px}}
