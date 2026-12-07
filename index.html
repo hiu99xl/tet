@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đếm ngược Tết</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, hushed and festive: a clock first, a celebration second
+   IDEA a red lì xì envelope with gold lettering, read like time.is
+   PICTURE the countdown itself in huge gold numerals, a peach-blossom branch reaching in from the corner
+   COLOUR lì xì red ground, gold ink, blossom pink accent; the night version is a deeper lacquer red
+   TYPE Be Vietnam Pro 900 for numerals, Be Vietnam Pro for text
+   LAYOUT laptop: title row, numerals across the full width, giao thừa line, then a white band of dates; phone: numerals stack 2×2 */
+:root{color-scheme:light dark;--red:light-dark(#c8102e,#6e0b17);--red2:light-dark(#a50d26,#520811);--gold:#ffd05a;--gold2:#f3b72e;--pink:#ff9fb6;--paper:light-dark(#ffffff,#1a0b0d);--ink:light-dark(#2a0a0f,#f6e7e3);--muted:light-dark(#7a5258,#c7a5a8);--line:light-dark(#efdcdc,#3a1d21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{position:relative;background:radial-gradient(120% 90% at 50% 0%,var(--red) 0%,var(--red2) 100%);color:#fff;overflow:hidden;min-height:min(100svh,820px);display:flex;flex-direction:column}
+.hero .wrap{position:relative;z-index:2;width:100%;flex:1;display:flex;flex-direction:column}
+.branch{position:absolute;top:0;right:0;width:min(46vw,520px);height:auto;z-index:1;pointer-events:none}
+.pattern{position:absolute;inset:0;z-index:0;opacity:.07;background-image:radial-gradient(circle at 50% 50%,var(--gold) 1.5px,transparent 2px);background-size:28px 28px}
+.now{font-size:15px;color:#ffe6c4;display:flex;gap:6px 16px;flex-wrap:wrap;max-width:60%}
+.now b{color:#fff;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+h1{font-size:clamp(30px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:clamp(28px,6vh,72px) 0 0;font-weight:800;text-wrap:balance;max-width:16ch;color:#fff}
+.count{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,2vw,28px);margin-top:clamp(24px,5vh,56px)}
+.unit{text-align:center}
+.num{display:block;font-weight:900;color:var(--gold);font-size:clamp(56px,13vw,184px);line-height:.95;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-shadow:0 4px 0 rgba(0,0,0,.18)}
+.lab{display:block;margin-top:8px;font-size:clamp(15px,1.6vw,20px);color:#ffe6c4;font-weight:500}
+.unit+.unit{border-left:1px solid rgba(255,208,90,.25)}
+.weeks{margin:clamp(16px,3vh,28px) 0 0;font-size:clamp(20px,2.4vw,30px);font-weight:700;color:#fff;line-height:1.2}
+.weeks b{color:var(--gold);font-weight:900;white-space:nowrap}
+.hero.tet .weeks{display:none}
+.when{margin-top:clamp(24px,5vh,48px);font-size:clamp(17px,1.8vw,22px);color:#fff;max-width:60ch}
+.when strong{color:var(--gold);white-space:nowrap}
+.bar{margin-top:auto;padding-top:32px}
+.track{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,var(--gold2),var(--gold));border-radius:5px;width:0;transition:width .6s}
+.barlab{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:#ffe6c4}
+.greet{display:none;margin-top:clamp(24px,5vh,56px);font-weight:900;color:var(--gold);font-size:clamp(48px,9vw,120px);line-height:1;letter-spacing:-.03em}
+.hero.tet .count{display:none}.hero.tet .greet{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+h2{font-size:clamp(22px,2.4vw,30px);line-height:1.1;letter-spacing:-.01em;margin:0 0 16px;font-weight:800}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:14px;padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tr.next td{font-weight:700}
+tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
+.cards{display:grid;gap:12px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.card .t{font-weight:700}
+.card .s{color:var(--muted);font-size:14px}
+.card .v{font-weight:800;font-size:22px;color:light-dark(var(--red),var(--gold));font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{color:var(--muted);font-size:14px;margin-top:16px}
+.off{margin-bottom:clamp(32px,5vw,56px)}
+.offhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px 24px;flex-wrap:wrap;margin-bottom:16px}
+.offhead h2{margin:0}
+.offhead .v{font-weight:800;font-size:22px;color:light-dark(var(--red),var(--gold));white-space:nowrap}
+.days{display:grid;grid-template-columns:repeat(9,minmax(68px,1fr));gap:6px;padding:4px}
+.day{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;line-height:1.25}
+.day .w{font-size:13px;color:var(--muted)}
+.day .n{display:block;font-size:24px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.day .l{font-size:13px;color:var(--muted);white-space:nowrap}
+.day.rest{background:var(--red);border-color:var(--red);color:#fff}
+.day.rest .w,.day.rest .l{color:#ffe6c4}
+.day.mung1{background:var(--gold);border-color:var(--gold2);color:#3a1208}
+.day.mung1 .w,.day.mung1 .l{color:#6b3410}
+.day.today{outline:3px solid var(--ink);outline-offset:2px}
+.legend{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding-block:20px}
+@media(max-width:720px){.now{max-width:100%}.branch{width:62vw;opacity:.55}.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.count{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}.unit:nth-child(3){border-left:0}.num{font-size:clamp(64px,22vw,110px)}table{font-size:14px}th,td{padding:8px 6px}.hero{min-height:auto}.bar{padding-top:40px;padding-bottom:4px}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}.petal{animation:none!important}}
+.petal{transform-box:fill-box;transform-origin:center;animation:sway 6s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+</style>
+</head>
+<body>
+<header class="hero band" id="hero">
+  <div class="pattern"></div>
+  <svg class="branch" id="branch" viewBox="0 0 520 420" aria-hidden="true"></svg>
+  <div class="wrap">
+    <div class="now">Giờ Việt Nam <b id="vnNow">--:--:--</b> <span id="vnDate"></span></div>
+    <h1 id="title">Còn bao lâu nữa đến Tết</h1>
+    <div class="count" id="count">
+      <div class="unit"><span class="num" id="d">--</span><span class="lab">ngày</span></div>
+      <div class="unit"><span class="num" id="h">--</span><span class="lab">giờ</span></div>
+      <div class="unit"><span class="num" id="m">--</span><span class="lab">phút</span></div>
+      <div class="unit"><span class="num" id="s">--</span><span class="lab">giây</span></div>
+    </div>
+    <p class="weeks" id="weeks"></p>
+    <div class="greet" id="greet">Chúc mừng năm mới!</div>
+    <p class="when" id="when"></p>
+    <div class="bar">
+      <div class="track"><div class="fill" id="fill"></div></div>
+      <div class="barlab"><span id="barL"></span><span id="barR"></span></div>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <section class="wrap off" id="off" hidden>
+    <div class="offhead"><h2 id="offTitle"></h2><span class="v" id="offLeft"></span></div>
+    <div class="scroll"><div class="days" id="days"></div></div>
+    <div class="legend"><span><i style="background:var(--red)"></i>Ngày nghỉ</span><span><i style="background:var(--gold)"></i>Mùng 1 Tết</span><span id="offSrc"></span></div>
+  </section>
+  <div class="wrap grid">
+    <section>
+      <h2>Lịch Tết Nguyên Đán các năm tới</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Năm</th><th>Mùng 1 Tết</th><th>Thứ</th><th class="r">Còn</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="note">Giao thừa là 00:00 sáng mùng 1, tính theo giờ Việt Nam (UTC+7). Trang tự chuyển sang năm kế tiếp sau mùng 3.</p>
+    </section>
+    <section>
+      <h2>Các mốc gần nhất</h2>
+      <div class="cards" id="cards"></div>
+    </section>
+  </div>
+</main>
+<footer class="band"><div class="wrap">Đồng hồ dùng giờ trên máy của bạn. Nếu máy lệch giờ, kết quả cũng lệch theo.</div></footer>
+
+<script>
+{
+const VN = 7 * 3600e3;
+// Mùng 1 Tết theo âm lịch Việt Nam
+const TET = [
+  ['2025-01-29','Ất Tỵ'],['2026-02-17','Bính Ngọ'],['2027-02-06','Đinh Mùi'],['2028-01-26','Mậu Thân'],
+  ['2029-02-13','Kỷ Dậu'],['2030-02-03','Canh Tuất'],['2031-01-23','Tân Hợi'],['2032-02-11','Nhâm Tý']
+].map(([d,n]) => ({ t: Date.parse(d + 'T00:00:00+07:00'), name: n, y: +d.slice(0,4), iso: d }));
+// Lịch nghỉ Tết của cán bộ, công chức, viên chức (cập nhật khi có thông báo mới)
+const OFF = {
+  '2027-02-06': { from: '2027-02-04', to: '2027-02-10', back: '2027-02-11', chap: 29,
+    src: 'Theo Thông báo 11483/TB-BNV của Bộ Nội vụ: 5 ngày Tết + 2 ngày nghỉ bù' }
+};
+const at = d => Date.parse(d + 'T00:00:00+07:00');
+const WS = ['CN','T2','T3','T4','T5','T6','T7'];
+const WD = ['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+const $ = id => document.getElementById(id);
+const p2 = n => String(n).padStart(2,'0');
+const vn = t => new Date(t + VN); // read with getUTC*
+const fmtDate = t => { const d = vn(t); return `${WD[d.getUTCDay()]}, ${d.getUTCDate()}/${d.getUTCMonth()+1}/${d.getUTCFullYear()}`; };
+const DAY = 864e5;
+
+function pick(now){
+  // inside mùng 1–3: celebrate; otherwise next upcoming Tết
+  for (let i = 0; i < TET.length; i++){
+    const e = TET[i];
+    if (now >= e.t && now < e.t + 3*DAY) return { cur: e, prev: TET[i-1] || e, tet: true };
+    if (now < e.t) return { cur: e, prev: TET[i-1] || { t: e.t - 354*DAY }, tet: false };
+  }
+  return null;
+}
+function newYear(now){
+  const y = vn(now).getUTCFullYear() + 1;
+  return Date.parse(`${y}-01-01T00:00:00+07:00`);
+}
+function left(ms){
+  const s = Math.max(0, Math.floor(ms/1000));
+  return { d: Math.floor(s/86400), h: Math.floor(s%86400/3600), m: Math.floor(s%3600/60), s: s%60 };
+}
+const rel = ms => { const l = left(ms); return l.d > 0 ? `${l.d} ngày` : `${l.h} giờ ${l.m} phút`; };
+
+function renderStatic(now, cur){
+  $('rows').innerHTML = TET.filter(e => e.t + 3*DAY > now).slice(0,6).map(e => {
+    const d = vn(e.t);
+    return `<tr class="${e === cur ? 'next' : ''}"><td>${e.name} ${e.y}</td><td>${d.getUTCDate()}/${d.getUTCMonth()+1}/${e.y}</td><td>${WD[d.getUTCDay()]}</td><td class="r">${e.t > now ? rel(e.t - now) : 'Đang Tết'}</td></tr>`;
+  }).join('');
+  const ny = newYear(now);
+  const items = [
+    ['Tết Dương lịch', `1/1/${vn(ny).getUTCFullYear()}`, ny],
+    ['Giao thừa ' + cur.name, fmtDate(cur.t), cur.t],
+    ['Hết mùng 3', fmtDate(cur.t + 2*DAY), cur.t + 3*DAY]
+  ];
+  const o = OFF[cur.iso];
+  if (o){
+    const f = at(o.from), b = at(o.back);
+    items.push(['Bắt đầu nghỉ Tết', fmtDate(f), f], ['Đi làm lại', fmtDate(b), b]);
+  }
+  const shown = items.filter(x => x[2] > now).sort((a,b) => a[2]-b[2]);
+  $('cards').innerHTML = shown.map(([t,s,at]) => `<div class="card"><div><div class="t">${t}</div><div class="s">${s}</div></div><div class="v">${rel(at - now)}</div></div>`).join('');
+}
+
+function renderOff(now, cur){
+  const o = OFF[cur.iso];
+  $('off').hidden = !o;
+  if (!o) return;
+  const f = at(o.from), t = at(o.to), b = at(o.back);
+  const n = Math.round((t - f)/DAY) + 1;
+  const df = vn(f), dt = vn(t);
+  $('offTitle').textContent = `Nghỉ Tết ${cur.name}: ${n} ngày, ${df.getUTCDate()}/${df.getUTCMonth()+1} – ${dt.getUTCDate()}/${dt.getUTCMonth()+1}/${dt.getUTCFullYear()}`;
+  $('offLeft').textContent = now < f ? `Còn ${rel(f - now)} là được nghỉ` : now < b ? 'Đang nghỉ Tết' : 'Đã đi làm lại';
+  $('offSrc').textContent = o.src;
+  const today = Math.floor((now + VN)/DAY);
+  const cells = [];
+  for (let d = f - DAY; d <= b; d += DAY){
+    const k = Math.round((d - cur.t)/DAY), x = vn(d);
+    const lunar = k >= 0 ? `mùng ${k+1}` : `${o.chap + k + 1} Chạp`;
+    const cls = ['day', d >= f && d <= t ? 'rest' : '', k === 0 ? 'mung1' : '', Math.floor((d + VN)/DAY) === today ? 'today' : ''].join(' ');
+    cells.push(`<div class="${cls}" title="${fmtDate(d)}${d < f || d === b ? ' · đi làm' : ' · nghỉ'}"><span class="w">${WS[x.getUTCDay()]}</span><span class="n">${x.getUTCDate()}/${x.getUTCMonth()+1}</span><span class="l">${lunar}</span></div>`);
+  }
+  $('days').innerHTML = cells.join('');
+}
+
+let lastKey = '';
+function tick(){
+  const now = Date.now();
+  const n = vn(now);
+  $('vnNow').textContent = `${p2(n.getUTCHours())}:${p2(n.getUTCMinutes())}:${p2(n.getUTCSeconds())}`;
+  $('vnDate').textContent = fmtDate(now);
+  const st = pick(now);
+  if (!st){ $('title').textContent = 'Hãy cập nhật lịch Tết mới'; return; }
+  const { cur, prev, tet } = st;
+  $('hero').classList.toggle('tet', tet);
+  if (tet){
+    $('title').textContent = `Tết ${cur.name} ${cur.y}`;
+    $('when').innerHTML = `An khang thịnh vượng, vạn sự như ý. Hôm nay là <strong>mùng ${Math.floor((now-cur.t)/DAY)+1} Tết</strong>.`;
+    document.title = `Chúc mừng năm mới ${cur.name}!`;
+  } else {
+    const l = left(cur.t - now);
+    $('d').textContent = l.d; $('h').textContent = p2(l.h); $('m').textContent = p2(l.m); $('s').textContent = p2(l.s);
+    const wk = Math.floor(l.d / 7), rd = l.d % 7;
+    $('weeks').innerHTML = wk > 0
+      ? `Còn <b>${wk} tuần${rd ? ` ${rd} ngày` : ''}</b> nữa là Tết`
+      : `Chưa tới một tuần nữa là Tết`;
+    $('title').textContent = `Còn bao lâu nữa đến Tết ${cur.name} ${cur.y}`;
+    $('when').innerHTML = `Giao thừa lúc <strong>00:00, ${fmtDate(cur.t)}</strong> (giờ Việt Nam).` + (OFF[cur.iso] ? ` Công chức được nghỉ từ <strong>${fmtDate(at(OFF[cur.iso].from))}</strong> đến hết <strong>${fmtDate(at(OFF[cur.iso].to))}</strong>.` : '');
+    document.title = `${l.d} ngày ${p2(l.h)}:${p2(l.m)}:${p2(l.s)} đến Tết`;
+  }
+  const span = cur.t - prev.t, done = Math.min(1, Math.max(0, (now - prev.t) / span));
+  $('fill').style.width = (tet ? 100 : done*100).toFixed(2) + '%';
+  $('barL').textContent = prev.name ? `Năm ${prev.name} đã qua ${(done*100).toFixed(1)}%` : `Đã qua ${(done*100).toFixed(1)}% năm âm lịch`;
+  $('barR').textContent = `${Math.round(span/DAY)} ngày trong năm âm lịch`;
+  const key = cur.iso + Math.floor(now/60000);
+  if (key !== lastKey){ lastKey = key; renderStatic(now, cur); renderOff(now, cur); }
+}
+
+// peach-blossom branch
+function branch(){
+  let seed = 7;
+  const rnd = () => (seed = seed*16807 % 2147483647) / 2147483647;
+  const flower = (x,y,r,o) => {
+    let p = '';
+    for (let i = 0; i < 5; i++){
+      const a = i*72 + o;
+      p += `<ellipse cx="${x}" cy="${y - r*.55}" rx="${r*.42}" ry="${r*.6}" transform="rotate(${a} ${x} ${y})" fill="var(--pink)"/>`;
+    }
+    return `<g class="petal" style="animation-delay:${(-rnd()*6).toFixed(2)}s">${p}<circle cx="${x}" cy="${y}" r="${r*.28}" fill="#fff3c4"/><circle cx="${x}" cy="${y}" r="${r*.12}" fill="#e2445f"/></g>`;
+  };
+  const twigs = [
+    'M520 30 C440 50 380 70 300 130 C250 168 210 210 140 236',
+    'M380 74 C360 120 350 160 330 210',
+    'M300 130 C280 100 250 80 210 70',
+    'M230 190 C210 230 200 270 170 300',
+    'M470 40 C460 90 470 130 450 170'
+  ];
+  const pts = [[140,236,22],[170,300,18],[210,70,20],[330,210,24],[450,170,19],[250,170,26],[300,130,16],[360,95,21],[420,58,15],[190,255,14],[275,88,13],[345,160,13],[460,110,14]];
+  let s = twigs.map((d,i) => `<path d="${d}" fill="none" stroke="#3b1a14" stroke-width="${i ? 5 : 9}" stroke-linecap="round"/>`).join('');
+  s += pts.map(([x,y,r]) => flower(x,y,r,rnd()*72)).join('');
+  s += [[120,270],[205,320],[300,240],[395,130]].map(([x,y]) => `<ellipse cx="${x}" cy="${y}" rx="5" ry="8" fill="#ffd2dc" transform="rotate(${(rnd()*90)|0} ${x} ${y})"/>`).join('');
+  $('branch').innerHTML = s;
+}
+
+branch();
+tick();
+setInterval(tick, 250);
+}
+</script>
+</body>
+</html>
