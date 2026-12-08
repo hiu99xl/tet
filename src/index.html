@@ -2030,12 +2030,6 @@ function applyLive(d){
 function followLive(d){
   const key = d.yt ? 'yt:' + d.yt : (d.url || '');
   if (!key) return;
-  // only screens with music on are forced to follow the live session
-  if (!musicOn){
-    if (liveFollowing){ liveFollowing = false; liveKey = ''; pauseLive(); }
-    showJoin(false);
-    return;
-  }
   if (!touched && !(navigator.userActivation && navigator.userActivation.hasBeenActive)){
     autoLive = true;
     showJoin(true);
@@ -2049,6 +2043,7 @@ function followLive(d){
     liveKey = key;
     liveFollowing = true;
     autoLive = false;
+    if (!musicOn){ musicOn = true; musicStopped = false; syncMusic(); }
     if (d.yt) playYT(d.yt, d.title || '', 'Trực tiếp');
     else playUrl(d.url, d.title || '', 'Trực tiếp');
     seekLiveWhenReady(target);
