@@ -483,14 +483,42 @@ async function boot(){
   const auth = authM.getAuth(app);
   const db = dbM.getFirestore(app);
 
+  // Google refuses sign-in inside in-app browsers (Zalo, Facebook, Messenger…),
+  // so tell people to open the page in a real browser instead.
+  const inApp = /FBAN|FBAV|FB_IAB|Instagram|Zalo|Line\/|MicroMessenger|TikTok|; wv\)/i.test(navigator.userAgent);
+  const provider = new authM.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  const explain = e => {
+    switch (e && e.code){
+      case 'auth/unauthorized-domain': return 'Domain này chưa được cho phép trong Firebase Auth.';
+      case 'auth/popup-closed-by-user':
+      case 'auth/cancelled-popup-request': return 'Bạn đã đóng cửa sổ đăng nhập.';
+      case 'auth/network-request-failed': return 'Lỗi mạng, vui lòng thử lại.';
+      default: return 'Đăng nhập thất bại: ' + (e && e.code ? e.code : e);
+    }
+  };
+
+  // Result of a redirect sign-in (used when the popup was blocked)
+  authM.getRedirectResult(auth).catch(e => setNote(explain(e)));
+
   gbtn.addEventListener('click', async () => {
+    if (inApp){
+      setNote('Trình duyệt trong ứng dụng (Zalo, Facebook…) không cho đăng nhập Google. Hãy mở tet.ap.vn bằng Chrome hoặc Safari.');
+      return;
+    }
     setNote('');
     try {
-      await authM.signInWithPopup(auth, new authM.GoogleAuthProvider());
+      // must be the first await in the click handler, or browsers block the popup
+      await authM.signInWithPopup(auth, provider);
     } catch (e) {
-      setNote(e.code === 'auth/unauthorized-domain'
-        ? 'Domain này chưa được cho phép trong Firebase Auth.'
-        : 'Đăng nhập thất bại: ' + e.code);
+      if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment'){
+        setNote('Trình duyệt chặn cửa sổ bật lên, đang chuyển sang trang đăng nhập Google…');
+        try { await authM.signInWithRedirect(auth, provider); }
+        catch (e2) { setNote(explain(e2)); }
+        return;
+      }
+      setNote(explain(e));
     }
   });
 
