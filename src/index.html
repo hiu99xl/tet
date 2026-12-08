@@ -138,6 +138,13 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 @media(max-width:600px){.count{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}.unit:nth-child(3){border-left:0}.num{font-size:clamp(64px,22vw,110px)}.hero{min-height:auto}.bar{padding-top:40px;padding-bottom:4px}.offhead .v{white-space:normal}table{font-size:13px}th{font-size:12px}th,td{padding:8px 5px}td{white-space:normal}.day{padding:10px 4px}.day .n{font-size:21px}.day .w,.day .l{font-size:12px}}
 @media(max-width:380px){.day{padding:10px 2px}.day .n{font-size:19px}.day .w,.day .l{font-size:11.5px}}
 @media(prefers-reduced-motion:reduce){.fill{transition:none}.petal{animation:none!important}}
+.fall{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.fall i{position:absolute;top:-24px;left:var(--x);display:block;animation:drop var(--t) linear var(--d) infinite;will-change:transform}
+.fall i::before{content:"";display:block;width:var(--s);height:calc(var(--s)*.78);border-radius:100% 0 100% 0;background:linear-gradient(135deg,#ffd6e0,var(--pink) 60%,#f27b98);opacity:var(--o);animation:spin var(--r) ease-in-out var(--d) infinite alternate}
+@keyframes drop{0%{transform:translate3d(0,0,0)}25%{transform:translate3d(calc(var(--dx)*.4),28vh,0)}50%{transform:translate3d(calc(var(--dx)*-.2),56vh,0)}75%{transform:translate3d(calc(var(--dx)*.7),84vh,0)}100%{transform:translate3d(var(--dx),112vh,0)}}
+@keyframes spin{from{transform:rotate(-30deg) rotateX(0deg)}to{transform:rotate(200deg) rotateX(70deg)}}
+@media(prefers-reduced-motion:reduce){.fall{display:none}}
+.now .lunar{white-space:nowrap}
 .petal{transform-box:fill-box;transform-origin:center;animation:sway 6s ease-in-out infinite alternate}
 @keyframes sway{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
 </style>
@@ -146,8 +153,9 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 <header class="hero band" id="hero">
   <div class="pattern"></div>
   <svg class="branch" id="branch" viewBox="0 0 520 420" aria-hidden="true"></svg>
+  <div class="fall" id="fall" aria-hidden="true"></div>
   <div class="wrap">
-    <div class="now">Giờ Việt Nam <b id="vnNow">--:--:--</b> <span id="vnDate"></span></div>
+    <div class="now">Giờ Việt Nam <b id="vnNow">--:--:--</b> <span id="vnDate"></span><span class="lunar" id="vnLunar"></span></div>
     <h1 id="title">Còn bao lâu nữa đến Tết</h1>
     <div class="count" id="count">
       <div class="unit"><span class="num" id="d">--</span><span class="lab">ngày</span></div>
@@ -249,6 +257,87 @@ const vn = t => new Date(t + VN); // read with getUTC*
 const fmtDate = t => { const d = vn(t); return `${WD[d.getUTCDay()]}, ${d.getUTCDate()}/${d.getUTCMonth()+1}/${d.getUTCFullYear()}`; };
 const DAY = 864e5;
 
+// Âm lịch Việt Nam — thuật toán của Hồ Ngọc Đức, múi giờ UTC+7
+const LUNAR = (() => {
+  const TZ = 7, PI = Math.PI, dr = PI / 180, INT = Math.floor;
+  const jd = (d, m, y) => {
+    const a = INT((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3;
+    return d + INT((153 * mm + 2) / 5) + 365 * yy + INT(yy / 4) - INT(yy / 100) + INT(yy / 400) - 32045;
+  };
+  const newMoon = k => {
+    const T = k / 1236.85, T2 = T * T, T3 = T2 * T;
+    let J = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+    J += 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+    const M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+    const Mp = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+    const F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+    const sin = Math.sin;
+    let C = (0.1734 - 0.000393 * T) * sin(M * dr) + 0.0021 * sin(2 * dr * M);
+    C -= 0.4068 * sin(Mp * dr) - 0.0161 * sin(dr * 2 * Mp);
+    C -= 0.0004 * sin(dr * 3 * Mp);
+    C += 0.0104 * sin(dr * 2 * F) - 0.0051 * sin(dr * (M + Mp));
+    C -= 0.0074 * sin(dr * (M - Mp)) - 0.0004 * sin(dr * (2 * F + M));
+    C -= 0.0004 * sin(dr * (2 * F - M)) - 0.0006 * sin(dr * (2 * F + Mp));
+    C += 0.0010 * sin(dr * (2 * F - Mp)) + 0.0005 * sin(dr * (2 * Mp + M));
+    const dt = T < -11
+      ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3
+      : -0.000278 + 0.000265 * T + 0.000262 * T2;
+    return INT(J + C - dt + 0.5 + TZ / 24);
+  };
+  const sunLong = n => {
+    const T = (n - 2451545.5 - TZ / 24) / 36525, T2 = T * T;
+    const M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+    const L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+    let DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M);
+    DL += (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);
+    let L = (L0 + DL) * dr;
+    L -= PI * 2 * INT(L / (PI * 2));
+    return INT(L / PI * 6);
+  };
+  const month11 = y => {
+    const k = INT((jd(31, 12, y) - 2415021) / 29.530588853);
+    const nm = newMoon(k);
+    return sunLong(nm) >= 9 ? newMoon(k - 1) : nm;
+  };
+  const leapOffset = a11 => {
+    const k = INT((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+    let last, i = 1, arc = sunLong(newMoon(k + i));
+    do { last = arc; i++; arc = sunLong(newMoon(k + i)); } while (arc !== last && i < 14);
+    return i - 1;
+  };
+  const CAN = ['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'];
+  const CHI = ['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
+  const MON = ['Giêng','Hai','Ba','Tư','Năm','Sáu','Bảy','Tám','Chín','Mười','Một','Chạp'];
+  return (d, m, y) => {
+    const n = jd(d, m, y);
+    const k = INT((n - 2415021.076998695) / 29.530588853);
+    let start = newMoon(k + 1);
+    if (start > n) start = newMoon(k);
+    let a11 = month11(y), b11 = a11, ly;
+    if (a11 >= start){ ly = y; a11 = month11(y - 1); }
+    else { ly = y + 1; b11 = month11(y + 1); }
+    const day = n - start + 1, diff = INT((start - a11) / 29);
+    let month = diff + 11, leap = false;
+    if (b11 - a11 > 365){
+      const lo = leapOffset(a11);
+      if (diff >= lo){ month = diff + 10; leap = diff === lo; }
+    }
+    if (month > 12) month -= 12;
+    if (month >= 11 && diff < 4) ly -= 1;
+    return {
+      day, month, year: ly, leap,
+      monthName: MON[month - 1],
+      yearName: `${CAN[(ly + 6) % 10]} ${CHI[(ly + 8) % 12]}`,
+      dayName: `${CAN[(n + 9) % 10]} ${CHI[(n + 1) % 12]}`
+    };
+  };
+})();
+const fmtLunar = t => {
+  const d = vn(t), l = LUNAR(d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear());
+  const day = l.day <= 10 ? `mùng ${l.day}` : `${l.day}`;
+  return `Âm lịch: ${day} tháng ${l.monthName}${l.leap ? ' nhuận' : ''}, năm ${l.yearName}`;
+};
+
 function pick(now){
   // inside mùng 1–3: celebrate; otherwise next upcoming Tết
   for (let i = 0; i < TET.length; i++){
@@ -321,12 +410,14 @@ function renderOff(now, cur){
   }
 }
 
-let lastKey = '', daysCentered = false;
+let lastKey = '', daysCentered = false, lunarDay = -1;
 function tick(){
   const now = Date.now();
   const n = vn(now);
   $('vnNow').textContent = `${p2(n.getUTCHours())}:${p2(n.getUTCMinutes())}:${p2(n.getUTCSeconds())}`;
   $('vnDate').textContent = fmtDate(now);
+  const dayKey = Math.floor((now + VN) / DAY);
+  if (dayKey !== lunarDay){ lunarDay = dayKey; $('vnLunar').textContent = fmtLunar(now); }
   const st = pick(now);
   if (!st){ $('title').textContent = 'Hãy cập nhật lịch Tết mới'; return; }
   const { cur, prev, tet } = st;
@@ -422,6 +513,17 @@ document.addEventListener('keydown', e => {
 });
 
 branch();
+
+// falling peach petals (CSS animation; hidden under prefers-reduced-motion)
+{
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const count = window.innerWidth < 600 ? 10 : 18;
+  $('fall').innerHTML = Array.from({ length: count }, () => {
+    const t = 9 + rnd() * 9;
+    return `<i style="--x:${(rnd() * 100).toFixed(1)}%;--s:${(9 + rnd() * 9).toFixed(1)}px;--o:${(.55 + rnd() * .4).toFixed(2)};--t:${t.toFixed(1)}s;--d:${(-rnd() * t).toFixed(1)}s;--r:${(2 + rnd() * 3).toFixed(1)}s;--dx:${((rnd() - .5) * 220).toFixed(0)}px"></i>`;
+  }).join('');
+}
 tick();
 setInterval(tick, 250);
 }
