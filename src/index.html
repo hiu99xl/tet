@@ -609,30 +609,34 @@ const CFG = {
   appId: "1:615560588704:web:20d9f27b9a02b1bf3288c5"
 };
 
-// FPT.AI text-to-speech, free plan (console.fpt.ai → API key). The key is visible in the page:
-// the worst anyone can do with it is use up the free quota; with no card attached nothing is billed.
-const FPT = { key: '', voice: 'banmai' };
-const FPT_URL = /^https:\/\/[a-z0-9.-]+\.fpt\.ai\//;
-async function fptAudio(text){
+// FPT AI Factory text-to-speech (token-api.fpt.ai, model FPT.TTS-pro; key from Serverless Inference → API Keys,
+// scoped to the TTS models only). The key is visible in the page: set a spending quota in the FPT console.
+const FPT = { key: 'sk-EI_RPv8c8xkbLly5gKwX6yyTfdyirZjB3TW-Bp1UV1E=', model: 'FPT.TTS-pro', voice: 'fci_phuongan' };
+// returns the MP3 as base64, or null
+async function fptSpeech(text){
   if (!FPT.key || !text) return null;
   const ctl = window.AbortController ? new AbortController() : null;
-  const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 8000);
+  const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 20000);
   try {
-    const r = await fetch('https://api.fpt.ai/hmi/tts/v5', {
+    const r = await fetch('https://token-api.fpt.ai/v1/audio/speech', {
       method: 'POST',
-      headers: { api_key: FPT.key, voice: FPT.voice, speed: '0' }, // header name per docs.fpt.ai: api_key
-      body: text,
+      headers: { Authorization: 'Bearer ' + FPT.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: FPT.model, input: text, voice: FPT.voice, response_format: 'mp3' }),
       signal: ctl ? ctl.signal : undefined
     });
-    const j = await r.json();
-    return j && j.error === 0 && FPT_URL.test(j.async) ? j.async : null;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
   } catch (e) {
-    console.warn('FPT.AI TTS failed', e);
+    console.warn('FPT TTS failed', e);
     return null;
   } finally {
     clearTimeout(timer);
   }
 }
+let fetchAudio = null; // set in boot(): waits for a wish's MP3 in wishAudio/{id}
 
 const configured = CFG.projectId && !/^YOUR_/.test(CFG.projectId);
 const $ = id => document.getElementById(id);
@@ -677,6 +681,14 @@ async function boot(){
   const app = appM.initializeApp(CFG);
   const auth = authM.getAuth(app);
   const db = dbM.getFirestore(app);
+  fetchAudio = id => new Promise(resolve => {
+    let done = false, unsub = () => {};
+    const finish = v => { if (done) return; done = true; clearTimeout(timer); unsub(); resolve(v); };
+    const timer = setTimeout(() => finish(null), 25000);
+    unsub = dbM.onSnapshot(dbM.doc(db, 'wishAudio', id),
+      snap => { if (snap.exists()) finish(snap.data().mp3 || null); },
+      () => finish(null));
+  });
 
   // Google refuses sign-in inside in-app browsers (Zalo, Facebook, Messenger…),
   // so tell people to open the page in a real browser instead.
@@ -740,23 +752,21 @@ async function boot(){
     if (!text || !user) return;
     input.value = '';
     const name = user.displayName || 'Ẩn danh';
-    // make the voice once, here, and share its link: TVs can't speak by themselves
-    let audio = null;
-    if (FPT.key){
-      setNote('Đang tạo giọng đọc…');
-      audio = await fptAudio(`${name} chúc: ${cleanText({ text: text.slice(0, 200) })}`);
-      setNote('');
-    }
     try {
-      const wish = {
+      const ref = await dbM.addDoc(dbM.collection(db, 'wishes'), {
         text: text.slice(0, 200),
         uid: user.uid,
         name,
         photo: user.photoURL || '',
         createdAt: dbM.serverTimestamp()
-      };
-      if (audio) wish.audio = audio;
-      await dbM.addDoc(dbM.collection(db, 'wishes'), wish);
+      });
+      // the wish shows at once; its voice is made here, once, and shared (TVs can't speak by themselves)
+      if (FPT.key){
+        fptSpeech(`${name} chúc: ${cleanText({ text: text.slice(0, 200) })}`).then(mp3 => {
+          if (!mp3) return;
+          return dbM.setDoc(dbM.doc(db, 'wishAudio', ref.id), { mp3, uid: user.uid, createdAt: dbM.serverTimestamp() });
+        }).catch(err => console.warn('wish audio not saved', err));
+      }
     } catch (err) {
       input.value = text;
       setNote('Không gửi được: ' + err.code);
@@ -780,7 +790,7 @@ async function boot(){
     snap.docChanges().forEach(c => {
       if (c.type !== 'added' || seen.has(c.doc.id)) return;
       seen.add(c.doc.id);
-      if (!firstSnap) fresh.push(c.doc.data());
+      if (!firstSnap){ const w = c.doc.data(); w.id = c.doc.id; fresh.push(w); }
     });
     firstSnap = false;
     fresh.forEach((w, i) => setTimeout(() => celebrate(w), i * 1500));
@@ -964,8 +974,8 @@ function step(t){
 window.addEventListener('resize', () => { if (raf) sizeCanvas(); });
 
 // ---- read new wishes aloud ----
-// Preferred: the MP3 link made by FPT.AI when the wish was sent (plays on every device,
-// Samsung TVs included). Fallback: the device's own voice (Web Speech API), if it has one.
+// Preferred: the MP3 the sender's page made with FPT AI and stored in wishAudio/{id} (plays on every
+// device, Samsung TVs included). Fallback: the device's own voice (Web Speech API), if it has one.
 const synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
 const sayBtn = $('sayBtn'), toastEl = $('toast'), unmuteEl = $('unmute');
 // on by default on every device; off only if this device turned it off
@@ -1007,37 +1017,37 @@ function speakLocal(text){
   u.onerror = e => { if (e && e.error === 'not-allowed') blocked(); };
   synth.speak(u);
 }
-// FPT.AI makes the file a few seconds after the request, so retry until it exists
+function mp3Url(b64){
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+}
+// MP3s play one after another
 function playNext(){
   if (playing || !queue.length) return;
   playing = true;
-  const item = queue.shift();
-  const next = () => { playing = false; playNext(); };
-  player.onended = next;
-  player.onerror = () => {
-    if (item.tries < 12){
-      item.tries++;
-      setTimeout(() => { queue.unshift(item); next(); }, 1500);
-    } else next();
-  };
-  player.src = item.tries ? item.url + (item.url.indexOf('?') < 0 ? '?' : '&') + 'r=' + item.tries : item.url;
+  const url = queue.shift();
+  const done = () => { playing = false; URL.revokeObjectURL(url); playNext(); };
+  player.onended = done;
+  player.onerror = done;
+  player.src = url;
   const p = player.play();
-  if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError'){ blocked(); next(); } });
+  if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') blocked(); done(); });
 }
 function cleanText(w){
   let text = String(w.text || '');
   if (emojiRe) text = text.replace(emojiRe, ' ');
   return text.replace(/\s+/g, ' ').trim();
 }
-function sayWish(w){
+async function sayWish(w){
   if (!sayOn) return;
-  if (w.audio && FPT_URL.test(w.audio)){
-    queue.push({ url: w.audio, tries: 0 });
-    playNext();
-    return;
-  }
   const text = cleanText(w);
-  if (text) speakLocal(`${w.name || 'Một người'} chúc: ${text}`);
+  if (!text) return;
+  const b64 = w.id && fetchAudio ? await fetchAudio(w.id) : null;
+  if (!sayOn) return;
+  if (b64){ queue.push(mp3Url(b64)); playNext(); return; }
+  // no MP3 (FPT unavailable): the device's own voice, if it has one
+  speakLocal(`${w.name || 'Một người'} chúc: ${text}`);
 }
 function syncUnmute(){
   unmuteEl.hidden = !(sayOn && !touched);

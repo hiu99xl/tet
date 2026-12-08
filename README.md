@@ -41,13 +41,19 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 200
-        && (!('audio' in request.resource.data)
-            || (request.resource.data.audio is string
-                && request.resource.data.audio.size() < 400
-                && request.resource.data.audio.matches('https://[a-z0-9.-]+[.]fpt[.]ai/.*')));
+        && request.resource.data.text.size() <= 200;
       allow update: if false;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+    // MP3 of a wish, written once by the person who sent it
+    match /wishAudio/{wish} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/wishes/$(wish)).data.uid == request.auth.uid
+        && request.resource.data.mp3 is string
+        && request.resource.data.mp3.size() < 800000;
+      allow update, delete: if false;
     }
   }
 }
@@ -65,12 +71,10 @@ Sau khi cấu hình, người xem đọc được lời chúc của mọi ngư�
 
 Lưu ý: obfuscate chỉ làm code khó đọc/khó copy, không thể chặn hoàn toàn việc xem source của một trang tĩnh.
 
-## Đọc lời chúc (FPT.AI, gói miễn phí)
+## Đọc lời chúc (FPT AI Factory)
 
-Tivi Samsung không tự đọc được chữ, nên khi gửi lời chúc, máy người gửi gọi FPT.AI tạo file MP3 một lần và lưu link vào lời chúc (`audio`); mọi màn hình phát file đó. Máy không có link thì dùng giọng đọc sẵn của thiết bị (nếu có).
+Tivi Samsung không tự đọc được chữ. Khi gửi lời chúc, máy người gửi gọi FPT AI Factory (`token-api.fpt.ai`, model `FPT.TTS-pro`) tạo MP3 một lần và lưu vào `wishAudio/{id}`; mọi màn hình tải về và phát. Không có MP3 thì dùng giọng đọc sẵn của thiết bị (nếu có).
 
-1. Đăng ký tại https://console.fpt.ai, lấy **API key** của dịch vụ Text To Speech.
-2. Mở `src/index.html`, tìm `const FPT = { key: ''` và dán key vào, đổi `voice` nếu muốn (`banmai`, `lannhi`, `leminh`, `myan`, `thuminh`, `giahuy`, `linhsan`, `minhquang`).
-3. `npm run build`, commit, push.
-
-Key nằm công khai trong trang: người khác chỉ có thể dùng hết hạn mức miễn phí, không phát sinh tiền nếu tài khoản FPT.AI không gắn thẻ. Rules ở trên chỉ cho phép trường `audio` là link `*.fpt.ai`.
+- Key: FPT AI Factory → Serverless Inference → API Keys, chỉ chọn 2 model Text to Speech. Dán vào `const FPT = { key: ...` trong `src/index.html`.
+- Giọng: `fci_phuongan` (nữ). Các giọng khác: `fci_vietkhoa`, `fci_xuantoan`, `std_banmai`, `std_quanganh`.
+- Có tính phí: FPT.TTS-pro khoảng 16,5 USD / 1 triệu ký tự (~40đ cho một lời chúc 100 ký tự). Key nằm công khai trong trang, nên đặt hạn mức chi tiêu (User Quotas) trên FPT AI Factory.
