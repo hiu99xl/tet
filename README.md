@@ -74,7 +74,9 @@ service cloud.firestore {
     // live music: only hiu99xl@gmail.com may start or change it; everyone else just listens
     match /musicLive/main {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.token.email == 'hiu99xl@gmail.com';
+      allow write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'hiu99xl@gmail.com';
     }
   }
 }
