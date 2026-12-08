@@ -456,7 +456,7 @@ function branch(){
     let p = '';
     for (let i = 0; i < 5; i++){
       const a = i*72 + o;
-      p += `<ellipse cx="${x}" cy="${y - r*.55}" rx="${r*.42}" ry="${r*.6}" transform="rotate(${a} ${x} ${y})" fill="var(--pink)"/>`;
+      p += `<ellipse cx="${x}" cy="${y - r*.55}" rx="${r*.42}" ry="${r*.6}" transform="rotate(${a} ${x} ${y})" fill="#ff9fb6"/>`;
     }
     return `<g class="petal" style="animation-delay:${(-rnd()*6).toFixed(2)}s">${p}<circle cx="${x}" cy="${y}" r="${r*.28}" fill="#fff3c4"/><circle cx="${x}" cy="${y}" r="${r*.12}" fill="#e2445f"/></g>`;
   };
