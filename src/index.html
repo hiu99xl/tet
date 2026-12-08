@@ -319,6 +319,7 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
   <div class="live-body">
     <p class="live-state" id="liveState">Chưa bật.</p>
     <button class="live-toggle" id="liveToggle" type="button">Bật chế độ phát nhạc</button>
+    <button class="live-toggle off" id="livePick" type="button" hidden>Chọn bài phát ngay</button>
     <p class="song-note">Máy này phát nhạc; mọi máy đang mở trang sẽ phát cùng bài, cùng thời điểm. Giữ trang này mở để điều khiển.</p>
   </div>
 </section>
@@ -1603,17 +1604,19 @@ function next(){
     nextTimer = setTimeout(() => { if (musicOn) next(); }, 400);
     return;
   }
-  for (const o of orders){
-    if (doneOrders.has(o.id)) continue;
-    const yid = ytId(o.url);
-    const hit = yid ? null : findInLists(o.url);
-    if (!yid && !hit && !X.ready) continue;
-    doneOrders.add(o.id);
-    if (yid) playYT(yid, o.title, o.name || 'Ẩn danh');
-    else if (hit) playTrack(hit[0], hit[1], o.name || 'Ẩn danh');
-    else playUrl(o.url, o.title, o.name || 'Ẩn danh');
-    drawSongs();
-    return;
+  if (!liveOn && !liveFollowing){
+    for (const o of orders){
+      if (doneOrders.has(o.id)) continue;
+      const yid = ytId(o.url);
+      const hit = yid ? null : findInLists(o.url);
+      if (!yid && !hit && !X.ready) continue;
+      doneOrders.add(o.id);
+      if (yid) playYT(yid, o.title, o.name || 'Ẩn danh');
+      else if (hit) playTrack(hit[0], hit[1], o.name || 'Ẩn danh');
+      else playUrl(o.url, o.title, o.name || 'Ẩn danh');
+      drawSongs();
+      return;
+    }
   }
   const pick = pickNext();
   if (pick) playTrack(pick[0], pick[1], '');
@@ -1685,10 +1688,10 @@ function gotOrders(rows, added){
   orders = rows;
   // someone ordered: every open screen starts the music (unless its viewer turned it off by hand);
   // a screen nobody has touched yet waits for the first touch, as browsers require
-  if (added.length && !musicOn && !musicStopped && !liveFollowing){
+  if (added.length && !musicOn && !musicStopped && !liveFollowing && !liveOn){
     if (touched || (navigator.userActivation && navigator.userActivation.hasBeenActive)) setMusic(true);
     else autoMusic = true;
-  } else if (added.length && musicOn && !nowBy && cur !== -1){
+  } else if (added.length && musicOn && !nowBy && cur !== -1 && !liveOn && !liveFollowing){
     next();                                 // play the order now, cutting the random song short
   }
   const me = songApi && songApi.me();
@@ -1789,7 +1792,8 @@ function searchLink(q){
     const rows = ytCache.get(q);
     if (rows){
       out.push(el('div', 'song-sec', `YouTube (${rows.length})`));
-      rows.forEach(x => out.push(songRow(x.title, x.sub, 'Order', () => orderSong(x.url, x.title))));
+      const now = isAdmin() && liveOn;
+      rows.forEach(x => out.push(songRow(x.title, x.sub, now ? 'Phát' : 'Order', () => now ? playNow(x.url, x.title) : orderSong(x.url, x.title))));
     } else if (ytBusy === q) out.push(el('div', 'song-note', 'Đang tìm trên YouTube…'));
     else out.push(songRow(`🔎 Tìm “${q}” trên YouTube`, '', 'Tìm', () => ytSearch(q)));
   }
@@ -1805,7 +1809,10 @@ function fillResults(box, q, max){
   const r = matches(q);
   if (r.note) box.append(el('div', 'song-note', r.note));
   if (!r.link) box.append(el('div', 'song-sec', q.trim() ? `Kết quả (${r.rows.length})` : `Danh sách bài (${r.total})`));
-  r.rows.slice(0, max).forEach(x => box.append(songRow(x.title, x.sub, 'Order', () => orderSong(x.url, x.title))));
+  r.rows.slice(0, max).forEach(x => {
+    const now = isAdmin() && liveOn;
+    box.append(songRow(x.title, x.sub, now ? 'Phát' : 'Order', () => now ? playNow(x.url, x.title) : orderSong(x.url, x.title)));
+  });
   if (!r.link && q.trim()) box.append(...searchLink(q.trim()));
   return r;
 }
@@ -1889,7 +1896,7 @@ if (MUSIC_LISTS.length){
 
 // ---- live music: hiu99xl@gmail.com starts it; every open screen follows the same track and position ----
 const liveBtn = $('liveBtn'), liveEl = $('live'), liveClose = $('liveClose');
-const liveToggle = $('liveToggle'), liveState = $('liveState');
+const liveToggle = $('liveToggle'), liveState = $('liveState'), livePick = $('livePick');
 let liveOn = false, liveFollowing = false, liveKey = '', liveDoc = null;
 let liveHeart = 0, liveSeek = 0, autoLive = false, nowLive = null;
 
@@ -1913,6 +1920,7 @@ function setLivePanel(on){
 
 function paintLive(title){
   if (!liveState) return;
+  if (livePick) livePick.hidden = !liveOn;
   liveState.textContent = '';
   if (!liveOn){
     liveState.textContent = 'Chưa bật.';
@@ -1963,6 +1971,7 @@ function livePublish(){
       pos: Math.max(0, Math.round(+pos || 0)),
       playing: !!playing
     });
+    if (!liveEl.hidden) paintLive();
   };
   if (p === Y){
     if (Y.p && Y.p.getCurrentTime) send(Y.p.getCurrentTime() * 1000, !!(Y.p.getPlayerState && Y.p.getPlayerState() === 1));
@@ -2055,10 +2064,29 @@ function stopFollow(){
   pauseLive();
 }
 
+// admin: play a chosen song right now on every screen
+function playNow(url, title){
+  if (!isAdmin() || !liveOn){ orderSong(url, title); return; }
+  if (!musicOn){ musicOn = true; musicStopped = false; syncMusic(); }
+  const yid = ytId(url);
+  if (yid){
+    playYT(yid, title, 'Admin');
+  } else {
+    loadPlayers().then(() => {
+      const hit = findInLists(url);
+      if (hit) playTrack(hit[0], hit[1], 'Admin');
+      else playUrl(url, title, 'Admin');
+    }).catch(() => toast('Không phát được bài này.'));
+  }
+  toast(`Đang phát “${title}” cho mọi người.`);
+  drawSongs();
+}
+
 if (liveBtn){
   liveBtn.addEventListener('click', () => setLivePanel(liveEl.hidden));
   liveClose.addEventListener('click', () => { setLivePanel(false); liveBtn.focus(); });
   liveToggle.addEventListener('click', () => { if (liveOn) endLive(true); else startLive(); });
+  livePick.addEventListener('click', () => { setLivePanel(false); setSongs(true); });
 }
 </script>
 </body>

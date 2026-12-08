@@ -109,6 +109,7 @@ Chỉ tài khoản **hiu99xl@gmail.com** thấy nút phát nhạc (biểu tượ
 - Máy admin phát nhạc Tết như bình thường và ghi trạng thái (bài, vị trí, đang phát/tạm dừng) vào `musicLive/main` mỗi 5 giây.
 - Mọi máy đang mở trang tự phát đúng bài đó, nhảy tới đúng vị trí; lệch quá 1,5 giây sẽ tự chỉnh.
 - Admin đổi bài (order, chuyển bài) → các máy chuyển theo.
+- Trong panel admin có nút **"Chọn bài phát ngay"**: mở danh sách bài, bấm một bài là mọi máy chuyển sang bài đó ngay lập tức. Khi đang ở chế độ live, người khác order bài cũng không chen được vào nhạc của admin.
 - Máy khác cần chạm vào trang một lần (chính sách autoplay của trình duyệt) rồi mới nghe được.
 - Admin phải giữ trang mở; đóng quá 2 phút thì các máy ngừng theo.
 
