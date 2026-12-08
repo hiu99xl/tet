@@ -87,6 +87,9 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .fs{right:max(14px,2vw)}
 .wish-fab{right:calc(max(14px,2vw) + 52px)}
 .say-fab{right:calc(max(14px,2vw) + 104px)}
+.music-fab{right:calc(max(14px,2vw) + 156px)}
+.music-fab.on{opacity:1;background:#ffd05a;color:#3a1208;border-color:#ffd05a}
+.sc-frame{position:fixed;left:-400px;bottom:0;width:300px;height:120px;border:0;opacity:0;pointer-events:none}
 .say-fab .i-on{display:none}
 .say-fab.on .i-on{display:block}
 .say-fab.on .i-off{display:none}
@@ -235,6 +238,9 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 <button class="fab say-fab" id="sayBtn" type="button" hidden aria-pressed="false" title="Đọc lời chúc" aria-label="Bật đọc lời chúc">
   <svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
   <svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+</button>
+<button class="fab music-fab" id="musicBtn" type="button" hidden aria-pressed="false" title="Nhạc Tết" aria-label="Mở nhạc Tết">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
 </button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <button class="unmute" id="unmute" type="button" hidden>
@@ -1029,7 +1035,9 @@ function speakLocal(text){
   u.lang = 'vi-VN';
   if (viVoice) u.voice = viVoice;
   u.rate = 0.95;
-  u.onerror = e => { if (e && e.error === 'not-allowed') blocked(); };
+  u.onerror = e => { duck(false); if (e && e.error === 'not-allowed') blocked(); };
+  u.onstart = () => duck(true);
+  u.onend = () => duck(false);
   synth.speak(u);
 }
 function mp3Url(b64){
@@ -1043,8 +1051,9 @@ function playNext(){
   playing = true;
   const url = queue.shift();
   const done = () => { playing = false; URL.revokeObjectURL(url); playNext(); };
-  player.onended = done;
-  player.onerror = done;
+  player.onended = () => { duck(false); done(); };
+  player.onerror = () => { duck(false); done(); };
+  player.onplay = () => duck(true);
   player.src = url;
   const p = player.play();
   if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') blocked(); done(); });
@@ -1114,6 +1123,71 @@ sayBtn.addEventListener('click', () => {
     toast('Đã tắt đọc lời chúc.');
   }
 });
+
+// ---- Tết music from SoundCloud (a track or playlist link) ----
+// Paste the SoundCloud link here. The embedded player stays hidden; the note button plays / pauses.
+const MUSIC_URL = '';
+const musicBtn = $('musicBtn');
+let sc = null, scReady = false, musicOn = false, ducked = false;
+const MUSIC_VOL = 70, DUCK_VOL = 15;
+
+// quieter while a wish is read aloud
+function duck(on){
+  ducked = on;
+  if (sc && scReady) sc.setVolume(on ? DUCK_VOL : MUSIC_VOL);
+}
+function syncMusic(){
+  musicBtn.classList.toggle('on', musicOn);
+  musicBtn.setAttribute('aria-pressed', String(musicOn));
+  musicBtn.setAttribute('aria-label', musicOn ? 'Tắt nhạc Tết' : 'Mở nhạc Tết');
+  musicBtn.title = musicOn ? 'Đang phát nhạc Tết (bấm để tắt)' : 'Nhạc Tết';
+}
+function loadScript(src){
+  return new Promise((ok, fail) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = ok; el.onerror = fail;
+    document.head.appendChild(el);
+  });
+}
+async function startMusic(){
+  if (!sc){
+    const frame = document.createElement('iframe');
+    frame.className = 'sc-frame';
+    frame.allow = 'autoplay';
+    frame.title = 'Nhạc Tết';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(MUSIC_URL) +
+      '&auto_play=true&visual=false&show_comments=false&hide_related=true&show_teaser=false';
+    document.body.appendChild(frame);
+    await loadScript('https://w.soundcloud.com/player/api.js');
+    sc = window.SC.Widget(frame);
+    sc.bind(window.SC.Widget.Events.READY, () => {
+      scReady = true;
+      sc.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+      if (musicOn) sc.play();
+    });
+    // a single track: start again when it ends
+    sc.bind(window.SC.Widget.Events.FINISH, () => {
+      sc.getSounds(list => { if (musicOn && (!list || list.length <= 1)) { sc.seekTo(0); sc.play(); } });
+    });
+  } else if (scReady) {
+    sc.play();
+  }
+}
+if (MUSIC_URL){
+  musicBtn.hidden = false;
+  syncMusic();
+  musicBtn.addEventListener('click', () => {
+    musicOn = !musicOn;
+    syncMusic();
+    if (musicOn){
+      startMusic().catch(() => { musicOn = false; syncMusic(); toast('Không tải được nhạc SoundCloud.'); });
+      toast('Đang mở nhạc Tết…');
+    } else if (sc && scReady) {
+      sc.pause();
+    }
+  });
+}
 </script>
 </body>
 </html>
