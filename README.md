@@ -78,6 +78,6 @@ Lưu ý: obfuscate chỉ làm code khó đọc/khó copy, không thể chặn ho
 Tivi Samsung không tự đọc được chữ. Khi gửi lời chúc, máy người gửi gọi FPT AI Factory (`token-api.fpt.ai`, model `FPT.TTS-pro`) tạo MP3 một lần và lưu vào `wishAudio/{id}`; mọi màn hình tải về và phát. Không có MP3 thì dùng giọng đọc sẵn của thiết bị (nếu có).
 
 - Key: FPT AI Factory → Serverless Inference → API Keys, chỉ chọn 2 model Text to Speech. Dán vào `const FPT = { key: ...` trong `src/index.html`.
-- Giọng: `std_banmai` (Ban Mai, nữ miền Bắc). Các giọng khác: `fci_phuongan`, `fci_vietkhoa`, `fci_xuantoan`, `std_quanganh`.
+- Giọng: `std_quanganh` (Quang Anh, nam). Các giọng khác: `std_banmai`, `fci_phuongan`, `fci_vietkhoa`, `fci_xuantoan`.
 - MP3 bị người gửi xoá sau khoảng 2 phút (hoặc lần sau họ mở trang), nên `wishAudio` không phình ra.
 - Có tính phí: FPT.TTS-pro khoảng 16,5 USD / 1 triệu ký tự (~40đ cho một lời chúc 100 ký tự). Key nằm công khai trong trang, nên đặt hạn mức chi tiêu (User Quotas) trên FPT AI Factory.

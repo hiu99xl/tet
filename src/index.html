@@ -647,7 +647,7 @@ const CFG = {
 
 // FPT AI Factory text-to-speech (token-api.fpt.ai, model FPT.TTS-pro; key from Serverless Inference → API Keys,
 // scoped to the TTS models only). The key is visible in the page: set a spending quota in the FPT console.
-const FPT = { key: 'sk-EI_RPv8c8xkbLly5gKwX6yyTfdyirZjB3TW-Bp1UV1E=', model: 'FPT.TTS-pro', voice: 'std_banmai' };
+const FPT = { key: 'sk-EI_RPv8c8xkbLly5gKwX6yyTfdyirZjB3TW-Bp1UV1E=', model: 'FPT.TTS-pro', voice: 'std_quanganh' };
 // returns the MP3 as base64, or null
 async function fptSpeech(text){
   if (!FPT.key || !text) return null;
