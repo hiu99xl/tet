@@ -1248,20 +1248,29 @@ sayBtn.addEventListener('click', () => {
   }
 });
 
-// ---- Tết music from SoundCloud (a track or playlist link) ----
-// Paste the SoundCloud link here. The embedded player stays hidden; the note button plays / pauses.
-const MUSIC_URL = 'https://soundcloud.com/mai-ph-m-258273820/sets/nh-c-t-t';
+// ---- Tết music from SoundCloud, shuffled across playlists ----
+// Add or remove SoundCloud playlist (or track) links here. The embedded player stays hidden;
+// the note button plays / pauses; songs come in random order from all lists without repeats.
+const MUSIC_LISTS = [
+  'https://soundcloud.com/mai-ph-m-258273820/sets/nh-c-t-t',
+  'https://soundcloud.com/lan-anh-897213190/sets/nh-c-t-t'
+];
 const musicBtn = $('musicBtn');
-let sc = null, scReady = false, musicOn = false, ducked = false;
+let musicOn = false, ducked = false, started = false;
+// one hidden SoundCloud player per list, so switching lists is just pausing one and playing another
+const W = MUSIC_LISTS.map(() => ({ w: null, ready: false, n: 0 }));
+let cur = -1, curTrack = -1, guard = 0;
+let played = new Set();                     // "list:track" already played this round
 const MUSIC_VOL = 70, DUCK_VOL = 15;
 
 // quieter while a wish is read aloud
 function duck(on){
   ducked = on;
-  if (!sc || !scReady) return;
-  sc.setVolume(on ? DUCK_VOL : MUSIC_VOL);
+  const p = W[cur];
+  if (!p || !p.ready) return;
+  p.w.setVolume(on ? DUCK_VOL : MUSIC_VOL);
   // some browsers (iPhone) pause other audio while a wish is spoken: pick the music back up
-  if (!on && musicOn) setTimeout(() => sc.isPaused(paused => { if (paused && musicOn) sc.play(); }), 300);
+  if (!on && musicOn) setTimeout(() => p.w.isPaused(paused => { if (paused && musicOn) p.w.play(); }), 300);
 }
 function syncMusic(){
   musicBtn.classList.toggle('on', musicOn);
@@ -1276,32 +1285,73 @@ function loadScript(src){
     document.head.appendChild(el);
   });
 }
+// a random unplayed song among the lists that have loaded, weighted by list size
+function pickNext(){
+  const pool = [];
+  W.forEach((p, li) => { if (p.ready) for (let t = 0; t < p.n; t++) if (!played.has(li + ':' + t)) pool.push([li, t]); });
+  if (!pool.length){
+    if (!played.size) return null;          // nothing loaded yet
+    played = new Set();                     // everything played: new round
+    return pickNext();
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function playTrack(li, t){
+  played.add(li + ':' + t);
+  W.forEach((p, i) => { if (i !== li && p.ready) p.w.pause(); });
+  cur = li; curTrack = t;
+  const p = W[li], my = ++guard;
+  p.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+  p.w.skip(t);
+  p.w.play();
+  // the widget sometimes ignores the first skip/play: check and nudge a few times
+  let tries = 0;
+  const check = () => {
+    if (my !== guard || !musicOn || ++tries > 6) return;
+    p.w.getCurrentSoundIndex(idx => {
+      if (idx !== t) p.w.skip(t);
+      p.w.isPaused(paused => { if (paused) p.w.play(); });
+      setTimeout(check, 900);
+    });
+  };
+  setTimeout(check, 900);
+}
+function next(){
+  const pick = pickNext();
+  if (pick) playTrack(pick[0], pick[1]);
+}
 async function startMusic(){
-  if (!sc){
+  if (started){
+    const p = W[cur];
+    if (p && p.ready) p.w.play(); else next();
+    return;
+  }
+  started = true;
+  await loadScript('https://w.soundcloud.com/player/api.js');
+  MUSIC_LISTS.forEach((url, li) => {
     const frame = document.createElement('iframe');
     frame.className = 'sc-frame';
     frame.allow = 'autoplay';
     frame.title = 'Nhạc Tết';
     frame.setAttribute('aria-hidden', 'true');
-    frame.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(MUSIC_URL) +
-      '&auto_play=true&visual=false&show_comments=false&hide_related=true&show_teaser=false';
+    frame.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url) +
+      '&auto_play=false&visual=false&show_comments=false&hide_related=true&show_teaser=false';
     document.body.appendChild(frame);
-    await loadScript('https://w.soundcloud.com/player/api.js');
-    sc = window.SC.Widget(frame);
-    sc.bind(window.SC.Widget.Events.READY, () => {
-      scReady = true;
-      sc.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
-      if (musicOn) sc.play();
+    const p = W[li];
+    p.w = window.SC.Widget(frame);
+    p.w.bind(window.SC.Widget.Events.READY, () => {
+      p.w.getSounds(list => {
+        p.n = (list && list.length) || 1;
+        p.ready = true;
+        p.w.setVolume(MUSIC_VOL);
+        if (musicOn && cur < 0) next();     // first list ready: start straight away
+      });
     });
-    // a single track: start again when it ends
-    sc.bind(window.SC.Widget.Events.FINISH, () => {
-      sc.getSounds(list => { if (musicOn && (!list || list.length <= 1)) { sc.seekTo(0); sc.play(); } });
-    });
-  } else if (scReady) {
-    sc.play();
-  }
+    // the widget would move on to the next song in its list: choose a random one instead
+    p.w.bind(window.SC.Widget.Events.FINISH, () => { if (musicOn && cur === li) next(); });
+  });
 }
-if (MUSIC_URL){
+if (MUSIC_LISTS.length){
   musicBtn.hidden = false;
   syncMusic();
   musicBtn.addEventListener('click', () => {
@@ -1310,8 +1360,9 @@ if (MUSIC_URL){
     if (musicOn){
       startMusic().catch(() => { musicOn = false; syncMusic(); toast('Không tải được nhạc SoundCloud.'); });
       toast('Đang mở nhạc Tết…');
-    } else if (sc && scReady) {
-      sc.pause();
+    } else {
+      guard++;
+      W.forEach(p => { if (p.ready) p.w.pause(); });
     }
   });
 }
