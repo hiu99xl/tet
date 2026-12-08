@@ -7,8 +7,8 @@
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#c8102e" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#6e0b17" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#6e0b17">
+<meta name="color-scheme" content="dark">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800;900&display=swap" rel="stylesheet">
@@ -19,17 +19,14 @@
    COLOUR lì xì red ground, gold ink, blossom pink accent; the night version is a deeper lacquer red
    TYPE Be Vietnam Pro 900 for numerals, Be Vietnam Pro for text
    LAYOUT laptop: title row, numerals across the full width, giao thừa line, then a white band of dates; phone: numerals stack 2×2 */
-/* colours are plain values on purpose: TV and older browsers drop the newer light/dark colour function and lose the red */
-:root{color-scheme:light dark;--red:#c8102e;--red2:#a50d26;--gold:#ffd05a;--gold2:#f3b72e;--pink:#ff9fb6;--paper:#ffffff;--ink:#2a0a0f;--muted:#7a5258;--line:#efdcdc;--accent:#c8102e;--panel:#fff}
-@media(prefers-color-scheme:dark){:root{--red:#6e0b17;--red2:#520811;--paper:#1a0b0d;--ink:#f6e7e3;--muted:#c7a5a8;--line:#3a1d21;--accent:#ffd05a;--panel:#140a0c}}
-:root[data-theme=light]{color-scheme:light;--red:#c8102e;--red2:#a50d26;--paper:#ffffff;--ink:#2a0a0f;--muted:#7a5258;--line:#efdcdc;--accent:#c8102e;--panel:#fff}
-:root[data-theme=dark]{color-scheme:dark;--red:#6e0b17;--red2:#520811;--paper:#1a0b0d;--ink:#f6e7e3;--muted:#c7a5a8;--line:#3a1d21;--accent:#ffd05a;--panel:#140a0c}
+/* one fixed night palette on every device (TV, phone, computer); colours are plain values because TV browsers drop the newer light/dark colour function */
+:root{color-scheme:dark;--red:#6e0b17;--red2:#520811;--gold:#ffd05a;--gold2:#f3b72e;--pink:#ff9fb6;--paper:#1a0b0d;--ink:#f6e7e3;--muted:#c7a5a8;--line:#3a1d21;--accent:#ffd05a;--panel:#140a0c}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
 .band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-.hero{position:relative;background-color:#a50d26;background-color:var(--red2);background-image:radial-gradient(120% 90% at 50% 0%,var(--red) 0%,var(--red2) 100%);color:#fff;overflow:hidden;min-height:100vh;min-height:min(100svh,820px);display:flex;flex-direction:column}
+.hero{position:relative;background-color:#520811;background-color:var(--red2);background-image:radial-gradient(120% 90% at 50% 0%,var(--red) 0%,var(--red2) 100%);color:#fff;overflow:hidden;min-height:100vh;min-height:min(100svh,820px);display:flex;flex-direction:column}
 .hero .wrap{position:relative;z-index:2;width:100%;flex:1;display:flex;flex-direction:column}
 .branch{position:absolute;top:0;right:0;width:min(46vw,520px);height:auto;z-index:1;pointer-events:none}
 .pattern{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;opacity:.07;background-image:radial-gradient(circle at 50% 50%,var(--gold) 1.5px,transparent 2px);background-size:28px 28px}
