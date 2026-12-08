@@ -71,6 +71,11 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
+    // live music: only hiu99xl@gmail.com may start or change it; everyone else just listens
+    match /musicLive/main {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.email == 'hiu99xl@gmail.com';
+    }
   }
 }
 ```
@@ -88,10 +93,21 @@ Sau khi cấu hình, người xem đọc được lời chúc của mọi ngư�
 Lưu ý: obfuscate chỉ làm code khó đọc/khó copy, không thể chặn hoàn toàn việc xem source của một trang tĩnh.
 
 ## Đọc lời chúc (FPT AI Factory)
-
 Tivi Samsung không tự đọc được chữ. Khi gửi lời chúc, máy người gửi gọi FPT AI Factory (`token-api.fpt.ai`, model `FPT.TTS-pro`) tạo MP3 một lần và lưu vào `wishAudio/{id}`; mọi màn hình tải về và phát. Không có MP3 thì dùng giọng đọc sẵn của thiết bị (nếu có).
 
 - Key: FPT AI Factory → Serverless Inference → API Keys, chỉ chọn 2 model Text to Speech. Dán vào `const FPT = { key: ...` trong `src/index.html`.
 - Giọng: `std_quanganh` (Quang Anh, nam). Các giọng khác: `std_banmai`, `fci_phuongan`, `fci_vietkhoa`, `fci_xuantoan`.
 - MP3 bị người gửi xoá sau khoảng 2 phút (hoặc lần sau họ mở trang), nên `wishAudio` không phình ra.
 - Có tính phí: FPT.TTS-pro khoảng 16,5 USD / 1 triệu ký tự (~40đ cho một lời chúc 100 ký tự). Key nằm công khai trong trang, nên đặt hạn mức chi tiêu (User Quotas) trên FPT AI Factory.
+
+## Phát nhạc cho mọi người (chỉ admin)
+
+Chỉ tài khoản **hiu99xl@gmail.com** thấy nút phát nhạc (biểu tượng sóng) ở góc phải dưới. Khi bật:
+
+- Máy admin phát nhạc Tết như bình thường và ghi trạng thái (bài, vị trí, đang phát/tạm dừng) vào `musicLive/main` mỗi 5 giây.
+- Mọi máy đang mở trang tự phát đúng bài đó, nhảy tới đúng vị trí; lệch quá 1,5 giây sẽ tự chỉnh.
+- Admin đổi bài (order, chuyển bài) → các máy chuyển theo.
+- Máy khác cần chạm vào trang một lần (chính sách autoplay của trình duyệt) rồi mới nghe được.
+- Admin phải giữ trang mở; đóng quá 2 phút thì các máy ngừng theo.
+
+Cần **cập nhật rules ở mục 4** để có `musicLive`; tài khoản khác không ghi được vào đó kể cả khi sửa code.

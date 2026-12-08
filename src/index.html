@@ -89,6 +89,14 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .say-fab{right:calc(max(14px,2vw) + 104px)}
 .music-fab{right:calc(max(14px,2vw) + 156px)}
 .song-fab{right:calc(max(14px,2vw) + 208px)}
+.live-fab{right:calc(max(14px,2vw) + 260px)}
+.live-fab.on{opacity:1;background:#ffd05a;color:#3a1208;border-color:#ffd05a}
+.live-panel{height:auto;max-height:calc(100svh - 96px)}
+.live-body{display:flex;flex-direction:column;gap:10px;padding:14px}
+.live-state{margin:0;font-size:14px;line-height:1.45;color:var(--muted);min-height:1.45em}
+.live-state b{color:var(--ink)}
+.live-toggle{padding:11px 14px;border:1px solid var(--red);border-radius:10px;background:var(--red);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.live-toggle.off{background:transparent;color:var(--ink);border-color:var(--line)}
 .music-fab.on{opacity:1;background:#ffd05a;color:#3a1208;border-color:#ffd05a}
 .sc-frame{position:fixed;left:-400px;bottom:0;width:300px;height:120px;border:0;opacity:0;pointer-events:none}
 .say-fab .i-on{display:none}
@@ -300,8 +308,21 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
     <input class="wish-in" id="songFind" type="search" placeholder="Tìm bài, hoặc dán link SoundCloud / YouTube…" autocomplete="off" aria-label="Tìm bài hoặc dán link SoundCloud hoặc YouTube">
   </div>
 </section>
-<div class="yt-box" id="ytBox" hidden><div id="ytPlayer"></div></div>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<button class="fab live-fab" id="liveBtn" type="button" hidden aria-expanded="false" aria-controls="live" title="Phát nhạc cho mọi người" aria-label="Phát nhạc cho mọi người">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6M8 7v10M12 4v16M16 7v10M20 9v6"/></svg>
+</button>
+<section class="wish live-panel" id="live" role="dialog" aria-label="Phát nhạc cho mọi người" hidden>
+  <header class="wish-h">
+    <span class="wish-t">Phát nhạc cho mọi người</span>
+    <button class="wish-x" id="liveClose" type="button" aria-label="Đóng">✕</button>
+  </header>
+  <div class="live-body">
+    <p class="live-state" id="liveState">Chưa bật.</p>
+    <button class="live-toggle" id="liveToggle" type="button">Bật chế độ phát nhạc</button>
+    <p class="song-note">Máy này phát nhạc; mọi máy đang mở trang sẽ phát cùng bài, cùng thời điểm. Giữ trang này mở để điều khiển.</p>
+  </div>
+</section>
+<div class="yt-box" id="ytBox" hidden><div id="ytPlayer"></div></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <button class="unmute" id="unmute" type="button" hidden>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
   <span>Bấm vào màn hình để nghe đọc lời chúc</span>
@@ -728,6 +749,9 @@ async function fptSpeech(text){
 }
 let songApi = null;  // set in boot(): order songs into the shared queue
 let fetchAudio = null; // set in boot(): waits for a wish's MP3 in wishAudio/{id}
+let liveApi = null;   // set in boot(): shared live-music state (musicLive/main)
+let me = null;        // signed-in user
+const LIVE_ADMIN = 'hiu99xl@gmail.com';
 
 const configured = CFG.projectId && !/^YOUR_/.test(CFG.projectId);
 const $ = id => document.getElementById(id);
@@ -933,8 +957,10 @@ async function boot(){
   });
 
   authM.onAuthStateChanged(auth, user => {
+    me = user;
     authBox.hidden = !!user;
     userBox.hidden = !user;
+    syncLiveAdmin();
     if (!user) return;
     cleanupAudio(user);
     closeProfile();
@@ -986,6 +1012,18 @@ async function boot(){
     firstOrders = false;
     gotOrders(rows, added);
   }, err => console.warn('songQueue', err.code));
+
+  // ---- live music: one shared doc holds the track and position the admin started ----
+  liveApi = {
+    publish: data => dbM.setDoc(dbM.doc(db, 'musicLive', 'main'),
+      Object.assign({}, data, { updatedAt: dbM.serverTimestamp() }), { merge: true })
+      .catch(e => console.warn('musicLive write', e.code)),
+    stop: () => dbM.setDoc(dbM.doc(db, 'musicLive', 'main'),
+      { on: false, updatedAt: dbM.serverTimestamp() }, { merge: true })
+      .catch(e => console.warn('musicLive write', e.code))
+  };
+  dbM.onSnapshot(dbM.doc(db, 'musicLive', 'main'), snap => applyLive(snap.data()),
+    err => console.warn('musicLive', err.code));
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -1336,6 +1374,7 @@ function unlock(){
   if (touched) return;
   touched = true;
   syncUnmute();
+  if (autoLive && liveDoc){ autoLive = false; applyLive(liveDoc); }
   if (!sayOn) return;
   if (!playing){
     player.src = SILENT;
@@ -1480,6 +1519,8 @@ function playYT(id, title, by){
   pauseAll(Y);
   cur = -3; curTrack = -1;
   setNow(title, by);
+  nowLive = { url: '', title: title || '', yt: id || '' };
+  liveTrackChanged();
   ytBox.hidden = false;
   loadYT().then(() => {
     if (my !== guard) return;
@@ -1499,8 +1540,8 @@ function playYT(id, title, by){
           if (cur === -3 && musicOn) { e.target.playVideo(); keepPlaying(Y, guard, -1); }
           else e.target.pauseVideo();
         },
-        onStateChange: e => { if (e.data === 0 && musicOn && cur === -3) next(); },
-        onError: () => { if (musicOn && cur === -3){ toast('Video YouTube này không phát được, chuyển bài khác.'); next(); } }
+        onStateChange: e => { if (e.data === 0 && musicOn && cur === -3 && !liveFollowing) next(); },
+        onError: () => { if (musicOn && cur === -3 && !liveFollowing){ toast('Video YouTube này không phát được, chuyển bài khác.'); next(); } }
       }
     });
   }).catch(() => { toast('Không tải được YouTube.'); if (my === guard) next(); });
@@ -1526,6 +1567,14 @@ function playTrack(li, t, by){
   pauseAll(p);
   cur = li; curTrack = t;
   setNow(p.sounds[t] && p.sounds[t].title, by);
+  const snd = p.sounds[t];
+  nowLive = { url: (snd && snd.permalink_url) || '', title: (snd && snd.title) || nowTitle || '', yt: '' };
+  if (!nowLive.url){
+    p.w.getCurrentSound(x => {
+      if (x && x.permalink_url && cur === li && curTrack === t){ nowLive.url = x.permalink_url; liveTrackChanged(); }
+    });
+  }
+  liveTrackChanged();
   p.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
   p.w.skip(t);
   p.w.play();
@@ -1536,6 +1585,8 @@ function playUrl(url, title, by){
   pauseAll(X);
   cur = -2; curTrack = -1;
   setNow(title, by);
+  nowLive = { url: url || '', title: title || '', yt: '' };
+  liveTrackChanged();
   X.w.load(url, { auto_play: true, visual: false, show_comments: false, hide_related: true, show_teaser: false, callback: () => {
     if (my !== guard) return;
     X.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
@@ -1603,10 +1654,10 @@ function loadPlayers(){
       });
       makePlayer(p.url, p, () => { if (!p.w.__filled){ p.w.__filled = true; fill(); } });
       // the widget would move on to the next song in its list: choose ourselves instead
-      p.w.bind(E.FINISH, () => { if (musicOn && cur === li) next(); });
+      p.w.bind(E.FINISH, () => { if (musicOn && cur === li && !liveFollowing) next(); });
     });
     makePlayer(MUSIC_LISTS[0], X, () => { X.ready = true; });
-    X.w.bind(E.FINISH, () => { if (musicOn && cur === -2) next(); });
+    X.w.bind(E.FINISH, () => { if (musicOn && cur === -2 && !liveFollowing) next(); });
   });
   loading.catch(() => { loading = null; });
   return loading;
@@ -1634,7 +1685,7 @@ function gotOrders(rows, added){
   orders = rows;
   // someone ordered: every open screen starts the music (unless its viewer turned it off by hand);
   // a screen nobody has touched yet waits for the first touch, as browsers require
-  if (added.length && !musicOn && !musicStopped){
+  if (added.length && !musicOn && !musicStopped && !liveFollowing){
     if (touched || (navigator.userActivation && navigator.userActivation.hasBeenActive)) setMusic(true);
     else autoMusic = true;
   } else if (added.length && musicOn && !nowBy && cur !== -1){
@@ -1834,6 +1885,180 @@ if (MUSIC_LISTS.length){
   songFind.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(drawSongs, 200); });
   let pickTimer = 0;
   $('wishInput').addEventListener('input', () => { clearTimeout(pickTimer); pickTimer = setTimeout(drawPick, 200); });
+}
+
+// ---- live music: hiu99xl@gmail.com starts it; every open screen follows the same track and position ----
+const liveBtn = $('liveBtn'), liveEl = $('live'), liveClose = $('liveClose');
+const liveToggle = $('liveToggle'), liveState = $('liveState');
+let liveOn = false, liveFollowing = false, liveKey = '', liveDoc = null;
+let liveHeart = 0, liveSeek = 0, autoLive = false, nowLive = null;
+
+const isAdmin = () => !!me && me.email === LIVE_ADMIN;
+
+function syncLiveAdmin(){
+  const admin = isAdmin() && MUSIC_LISTS.length > 0;
+  if (liveBtn) liveBtn.hidden = !admin;
+  if (!admin){
+    setLivePanel(false);
+    if (liveOn) endLive(false);
+  }
+}
+
+function setLivePanel(on){
+  if (!liveEl) return;
+  liveEl.hidden = !on;
+  liveBtn.setAttribute('aria-expanded', String(on));
+  if (on) paintLive();
+}
+
+function paintLive(title){
+  if (!liveState) return;
+  liveState.textContent = '';
+  if (!liveOn){
+    liveState.textContent = 'Chưa bật.';
+    liveToggle.textContent = 'Bật chế độ phát nhạc';
+    liveToggle.classList.remove('off');
+    return;
+  }
+  const b = document.createElement('b');
+  b.textContent = title || (nowLive && nowLive.title) || 'Đang chọn bài…';
+  liveState.append('Đang phát: ', b);
+  liveToggle.textContent = 'Tắt chế độ phát nhạc';
+  liveToggle.classList.add('off');
+}
+
+function startLive(){
+  if (!isAdmin() || !liveApi) return toast('Chỉ tài khoản hiu99xl@gmail.com mới bật được chế độ này.');
+  liveOn = true;
+  liveBtn.classList.add('on');
+  paintLive();
+  if (!musicOn) setMusic(true);
+  setTimeout(livePublish, 800);
+  clearInterval(liveHeart);
+  liveHeart = setInterval(livePublish, 5000);
+}
+
+function endLive(tell){
+  liveOn = false;
+  clearInterval(liveHeart);
+  liveHeart = 0;
+  liveBtn.classList.remove('on');
+  paintLive();
+  if (tell && liveApi) liveApi.stop();
+}
+
+function livePublish(){
+  if (!liveOn || !isAdmin() || !liveApi || !nowLive) return;
+  if (!nowLive.url && !nowLive.yt) return;
+  const p = curPlayer();
+  if (!p || !p.ready) return;
+  const info = nowLive;
+  const send = (pos, playing) => {
+    if (!liveOn) return;
+    liveApi.publish({
+      on: true,
+      url: info.url || '',
+      yt: info.yt || '',
+      title: info.title || '',
+      pos: Math.max(0, Math.round(+pos || 0)),
+      playing: !!playing
+    });
+  };
+  if (p === Y){
+    if (Y.p && Y.p.getCurrentTime) send(Y.p.getCurrentTime() * 1000, !!(Y.p.getPlayerState && Y.p.getPlayerState() === 1));
+  } else {
+    p.w.getPosition(pos => p.w.isPaused(paused => send(pos, !paused)));
+  }
+}
+
+// a track just started on this device: if this is the admin's live session, tell everyone at once
+function liveTrackChanged(){
+  if (liveOn && isAdmin() && nowLive && (nowLive.url || nowLive.yt)) setTimeout(livePublish, 1500);
+}
+
+function applyLive(d){
+  if (!d || !d.on){ stopFollow(); return; }
+  const at = d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : 0;
+  if (at && Date.now() - at > 120000){ stopFollow(); return; }   // admin page closed: stop following
+  liveDoc = d;
+  if (isAdmin()){ paintLive(d.title); return; }
+  followLive(d);
+}
+
+function followLive(d){
+  const key = d.yt ? 'yt:' + d.yt : (d.url || '');
+  if (!key) return;
+  if (!touched && !(navigator.userActivation && navigator.userActivation.hasBeenActive)){
+    autoLive = true;
+    toast('Chạm vào màn hình để nghe nhạc trực tiếp.');
+    return;
+  }
+  const target = Math.max(0, +d.pos || 0);
+  if (key !== liveKey){
+    liveKey = key;
+    liveFollowing = true;
+    autoLive = false;
+    if (d.yt) playYT(d.yt, d.title || '', 'Trực tiếp');
+    else loadPlayers().then(() => {
+      if (liveFollowing && liveKey === key) playUrl(d.url, d.title || '', 'Trực tiếp');
+    }).catch(() => {});
+    seekLiveWhenReady(target);
+    setTimeout(wantPlay, 900);
+    return;
+  }
+  if (!d.playing){ pauseLive(); return; }
+  wantPlay();
+  driftCheck(target);
+}
+
+function driftCheck(target){
+  const fix = pos => { if (pos != null && Math.abs(pos - target) > 1500) seekLive(target); };
+  if (cur === -2 && X.ready) X.w.getPosition(fix);
+  else if (cur === -3 && Y.p && Y.p.getCurrentTime) fix(Y.p.getCurrentTime() * 1000);
+}
+
+function seekLiveWhenReady(pos){
+  clearInterval(liveSeek);
+  const t0 = Date.now();
+  let n = 0;
+  liveSeek = setInterval(() => {
+    if (!liveFollowing || ++n > 5) return clearInterval(liveSeek);
+    seekLive(pos + (Date.now() - t0));
+  }, 700);
+}
+
+function seekLive(ms){
+  const t = Math.max(0, Math.round(+ms || 0));
+  if (cur === -2 && X.ready) X.w.seekTo(t);
+  else if (cur === -3 && Y.p && Y.p.seekTo) Y.p.seekTo(t / 1000, true);
+}
+
+function wantPlay(){
+  const p = curPlayer();
+  if (!p || !p.ready) return;
+  if (p === Y){
+    if (Y.p && Y.p.getPlayerState && Y.p.getPlayerState() !== 1 && Y.p.playVideo) Y.p.playVideo();
+  } else {
+    p.w.isPaused(paused => { if (paused) p.w.play(); });
+  }
+}
+
+function pauseLive(){
+  if (cur === -2 && X.ready) X.w.pause();
+  else if (cur === -3 && Y.p && Y.p.pauseVideo) Y.p.pauseVideo();
+}
+
+function stopFollow(){
+  if (!liveFollowing) return;
+  liveFollowing = false;
+  liveKey = '';
+  pauseLive();
+}
+
+if (liveBtn){
+  liveBtn.addEventListener('click', () => setLivePanel(liveEl.hidden));
+  liveClose.addEventListener('click', () => { setLivePanel(false); liveBtn.focus(); });
+  liveToggle.addEventListener('click', () => { if (liveOn) endLive(true); else startLive(); });
 }
 </script>
 </body>
