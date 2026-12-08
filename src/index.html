@@ -1905,6 +1905,7 @@ if (MUSIC_LISTS.length){
     musicStopped = musicOn;                 // turned off by hand: orders no longer start it here
     autoMusic = false;
     setMusic(!musicOn);
+    if (musicOn && liveDoc && liveDoc.on){ liveKey = ''; followLive(liveDoc); }   // join the live session at once
     if (musicOn) toast('Đang mở nhạc Tết…');
   });
   songBtn.addEventListener('click', () => setSongs(!songsShown));
@@ -2009,7 +2010,12 @@ function livePublish(){
 
 // a track just started on this device: if this is the admin's live session, tell everyone at once
 function liveTrackChanged(){
-  if (liveOn && isAdmin() && nowLive && (nowLive.url || nowLive.yt)) setTimeout(livePublish, 1500);
+  if (!(liveOn && isAdmin() && nowLive && (nowLive.url || nowLive.yt))) return;
+  // announce immediately so other screens switch at once, then correct the position once the widget has moved
+  if (liveApi){
+    liveApi.publish({ on: true, url: nowLive.url || '', yt: nowLive.yt || '', title: nowLive.title || '', pos: 0, playing: true });
+  }
+  setTimeout(livePublish, 1500);
 }
 
 function applyLive(d){
@@ -2024,6 +2030,12 @@ function applyLive(d){
 function followLive(d){
   const key = d.yt ? 'yt:' + d.yt : (d.url || '');
   if (!key) return;
+  // only screens with music on are forced to follow the live session
+  if (!musicOn){
+    if (liveFollowing){ liveFollowing = false; liveKey = ''; pauseLive(); }
+    showJoin(false);
+    return;
+  }
   if (!touched && !(navigator.userActivation && navigator.userActivation.hasBeenActive)){
     autoLive = true;
     showJoin(true);
@@ -2134,6 +2146,7 @@ if (liveJoin){
     showJoin(false);
     touched = true;
     syncUnmute();
+    if (!musicOn){ musicOn = true; musicStopped = false; syncMusic(); }
     if (liveDoc){ liveKey = ''; followLive(liveDoc); }   // force a fresh load of the live track
     setTimeout(checkPlaying, 1500);
   });
