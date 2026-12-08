@@ -982,7 +982,7 @@ async function boot(){
   ), snap => {
     const rows = [];
     snap.forEach(d => { const r = d.data(); r.id = d.id; rows.push(r); });
-    const added = firstOrders ? [] : snap.docChanges().filter(c => c.type === 'added' && !c.doc.metadata.hasPendingWrites).map(c => c.doc.data());
+    const added = firstOrders ? [] : snap.docChanges().filter(c => c.type === 'added').map(c => c.doc.data());
     firstOrders = false;
     gotOrders(rows, added);
   }, err => console.warn('songQueue', err.code));
@@ -1544,7 +1544,14 @@ function playUrl(url, title, by){
   } });
 }
 // orders first, oldest first; otherwise a random song
+let loadedAt = 0, nextTimer = 0;
 function next(){
+  clearTimeout(nextTimer);
+  // an order is waiting but the players are still loading: wait for them (up to 10 s) so it is found
+  if (orders.some(o => !doneOrders.has(o.id)) && (!X.ready || W.some(p => !p.ready)) && Date.now() - loadedAt < 10000){
+    nextTimer = setTimeout(() => { if (musicOn) next(); }, 400);
+    return;
+  }
   for (const o of orders){
     if (doneOrders.has(o.id)) continue;
     const yid = ytId(o.url);
@@ -1575,7 +1582,9 @@ function makePlayer(url, p, onReady){
 // the players load (silently) when music is turned on or the song list is opened
 function loadPlayers(){
   if (loading) return loading;
+  loadedAt = Date.now();
   loading = loadScript('https://w.soundcloud.com/player/api.js').then(() => {
+    loadedAt = Date.now();
     const E = window.SC.Widget.Events;
     W.forEach((p, li) => {
       // the widget hands out titles for the first few songs only, then fills the rest in: ask again until complete
@@ -1628,8 +1637,11 @@ function gotOrders(rows, added){
   if (added.length && !musicOn && !musicStopped){
     if (touched || (navigator.userActivation && navigator.userActivation.hasBeenActive)) setMusic(true);
     else autoMusic = true;
+  } else if (added.length && musicOn && !nowBy && cur !== -1){
+    next();                                 // play the order now, cutting the random song short
   }
-  added.forEach(o => toast(`🎵 ${o.name || 'Ẩn danh'} order: ${o.title}` + (autoMusic && !musicOn ? ' · chạm màn hình để nghe' : '')));
+  const me = songApi && songApi.me();
+  added.filter(o => !me || o.uid !== me.uid).forEach(o => toast(`🎵 ${o.name || 'Ẩn danh'} order: ${o.title}` + (autoMusic && !musicOn ? ' · chạm màn hình để nghe' : '')));
   // a screen playing music but stuck between songs picks the order up straight away
   drawSongs();
 }
@@ -1646,7 +1658,7 @@ function orderSong(url, title){
   if (orders.filter(o => o.uid === me.uid && !doneOrders.has(o.id)).length >= 3) return toast('Bạn đã có 3 bài đang chờ, đợi phát xong rồi order tiếp.');
   lastOrderAt = Date.now();
   songApi.order(url, title).then(() => {
-    toast(`Đã order “${title}”: bài phát sau bài đang chạy trên các màn hình đang mở nhạc.`);
+    toast(`Đã order “${title}”: bài sẽ phát trên mọi màn hình đang mở trang.`);
     songFind.value = '';
     const wi = $('wishInput');
     if (MUSIC_CMD.test(wi.value)) wi.value = '';
