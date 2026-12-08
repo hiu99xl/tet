@@ -64,7 +64,8 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.url is string
         && request.resource.data.url.size() < 400
-        && request.resource.data.url.matches('https://(api[.]|on[.])?soundcloud[.]com/.+')
+        && (request.resource.data.url.matches('https://(api[.]|on[.])?soundcloud[.]com/.+')
+          || request.resource.data.url.matches('https://www[.]youtube[.]com/watch[?]v=[A-Za-z0-9_-]{11}'))
         && request.resource.data.title is string
         && request.resource.data.title.size() <= 200;
       allow update: if false;

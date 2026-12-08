@@ -173,6 +173,9 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .song.q .go{background:transparent;color:var(--muted);border:1px solid var(--line);cursor:pointer}
 .song-note{font-size:12px;color:var(--muted);line-height:1.4}
 .song-sc{color:#ffd05a;font-size:13px;font-weight:700}
+.yt-box{position:fixed;left:max(14px,2vw);bottom:calc(max(14px,2vw) + 52px);z-index:58;width:240px;height:135px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,208,90,.5);box-shadow:0 10px 30px rgba(0,0,0,.4);background:#000}
+.yt-box[hidden]{display:none}
+.yt-box iframe{width:100%;height:100%;border:0;display:block}
 .music-pick{max-height:min(240px,40svh);overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:10px 12px 0;overscroll-behavior:contain}
 .music-pick[hidden]{display:none}
 .song-foot{border-top:1px solid var(--line);padding:10px 12px}
@@ -294,9 +297,10 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
   <div class="song-now" id="songNow"></div>
   <div class="wish-log" id="songLog" aria-live="polite"></div>
   <div class="song-foot">
-    <input class="wish-in" id="songFind" type="search" placeholder="Tìm bài, hoặc dán link SoundCloud…" autocomplete="off" aria-label="Tìm bài hoặc dán link SoundCloud">
+    <input class="wish-in" id="songFind" type="search" placeholder="Tìm bài, hoặc dán link SoundCloud / YouTube…" autocomplete="off" aria-label="Tìm bài hoặc dán link SoundCloud hoặc YouTube">
   </div>
 </section>
+<div class="yt-box" id="ytBox" hidden><div id="ytPlayer"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <button class="unmute" id="unmute" type="button" hidden>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
@@ -1382,20 +1386,36 @@ const MUSIC_LISTS = [
   'https://soundcloud.com/mai-ph-m-258273820/sets/nh-c-t-t',
   'https://soundcloud.com/lan-anh-897213190/sets/nh-c-t-t'
 ];
+// YouTube Data API v3 key, for searching YouTube from "@music" and the song list (Google Cloud → APIs & Services →
+// Credentials; restrict it to the site's address and to YouTube Data API v3). Empty: YouTube links can still be pasted.
+const YT_KEY = '';
 const musicBtn = $('musicBtn'), songBtn = $('songBtn'), songsEl = $('songs');
 const songLog = $('songLog'), songNow = $('songNow'), songFind = $('songFind'), pickEl = $('musicPick');
 let musicOn = false, ducked = false, loading = null;
 // one hidden SoundCloud player per list, so switching lists is just pausing one and playing another
 const W = MUSIC_LISTS.map(url => ({ url, w: null, ready: false, n: 0, sounds: [] }));
 const X = { w: null, ready: false };       // one more player, for ordered songs that are not in the lists
+// YouTube songs play in a small visible player (YouTube does not allow hidden playback)
+const ytBox = $('ytBox');
+const Y = { ready: false, p: null, w: {
+  setVolume: v => { if (Y.p && Y.p.setVolume) Y.p.setVolume(v); },
+  play: () => { if (Y.p && Y.p.playVideo) Y.p.playVideo(); },
+  pause: () => { if (Y.p && Y.p.pauseVideo) Y.p.pauseVideo(); },
+  isPaused: cb => cb(!Y.p || !Y.p.getPlayerState || Y.p.getPlayerState() !== 1),
+  getCurrentSound: cb => cb(null)
+} };
+let musicStopped = false, autoMusic = false;  // turned off by hand / waiting for a first touch to start
 let cur = -1, curTrack = -1, guard = 0, nowTitle = '', nowBy = '';
 let played = new Set();                     // "list:track" already played this round
 let orders = [], lastOrderAt = 0, songsShown = false;
 const doneOrders = new Set();               // orders this screen has played (or skipped)
 const MUSIC_VOL = 70, DUCK_VOL = 15;
 const SC_URL = /^https?:\/\/(?:www\.|m\.|on\.)?soundcloud\.com\/\S+/i;
+const YT_URL = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S+/i;
+const ytId = u => { const m = /(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i.exec(u || ''); return m ? m[1] : ''; };
+const isLink = q => SC_URL.test(q) || (YT_URL.test(q) && !!ytId(q));
 const MUSIC_CMD = /^@music\b/i;
-const curPlayer = () => cur === -2 ? X : W[cur];
+const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 
 // quieter while a wish is read aloud
 function duck(on){
@@ -1443,7 +1463,48 @@ function pickNext(){
   }
   return pool[Math.floor(Math.random() * pool.length)];
 }
-function pauseAll(keep){ W.concat([X]).forEach(p => { if (p !== keep && p.ready) p.w.pause(); }); }
+function pauseAll(keep){
+  W.concat([X, Y]).forEach(p => { if (p !== keep && p.ready) p.w.pause(); });
+  if (keep !== Y) ytBox.hidden = true;
+}
+function loadYT(){
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); ok(); };
+    loadScript('https://www.youtube.com/iframe_api').catch(fail);
+  });
+}
+function playYT(id, title, by){
+  const my = ++guard;
+  pauseAll(Y);
+  cur = -3; curTrack = -1;
+  setNow(title, by);
+  ytBox.hidden = false;
+  loadYT().then(() => {
+    if (my !== guard) return;
+    if (Y.p){
+      Y.p.loadVideoById(id);
+      Y.p.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+      keepPlaying(Y, my, -1);
+      return;
+    }
+    Y.p = new window.YT.Player('ytPlayer', {
+      width: '100%', height: '100%', videoId: id,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+      events: {
+        onReady: e => {
+          Y.ready = true;
+          e.target.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+          if (cur === -3 && musicOn) { e.target.playVideo(); keepPlaying(Y, guard, -1); }
+          else e.target.pauseVideo();
+        },
+        onStateChange: e => { if (e.data === 0 && musicOn && cur === -3) next(); },
+        onError: () => { if (musicOn && cur === -3){ toast('Video YouTube này không phát được, chuyển bài khác.'); next(); } }
+      }
+    });
+  }).catch(() => { toast('Không tải được YouTube.'); if (my === guard) next(); });
+}
 // the widget sometimes ignores the first skip/play: check and nudge a few times
 function keepPlaying(p, my, t){
   let tries = 0;
@@ -1486,10 +1547,12 @@ function playUrl(url, title, by){
 function next(){
   for (const o of orders){
     if (doneOrders.has(o.id)) continue;
-    const hit = findInLists(o.url);
-    if (!hit && !X.ready) continue;
+    const yid = ytId(o.url);
+    const hit = yid ? null : findInLists(o.url);
+    if (!yid && !hit && !X.ready) continue;
     doneOrders.add(o.id);
-    if (hit) playTrack(hit[0], hit[1], o.name || 'Ẩn danh');
+    if (yid) playYT(yid, o.title, o.name || 'Ẩn danh');
+    else if (hit) playTrack(hit[0], hit[1], o.name || 'Ẩn danh');
     else playUrl(o.url, o.title, o.name || 'Ẩn danh');
     drawSongs();
     return;
@@ -1542,6 +1605,7 @@ function loadPlayers(){
 async function startMusic(){
   await loadPlayers();
   const p = curPlayer();
+  if (p === Y) ytBox.hidden = false;
   if (p && p.ready){ p.w.play(); keepPlaying(p, ++guard, cur >= 0 ? curTrack : -1); }
   else if (W.some(q => q.ready)) next();
 }
@@ -1559,7 +1623,13 @@ function setMusic(on){
 // ---- song orders ----
 function gotOrders(rows, added){
   orders = rows;
-  added.forEach(o => toast(`🎵 ${o.name || 'Ẩn danh'} order: ${o.title}`));
+  // someone ordered: every open screen starts the music (unless its viewer turned it off by hand);
+  // a screen nobody has touched yet waits for the first touch, as browsers require
+  if (added.length && !musicOn && !musicStopped){
+    if (touched || (navigator.userActivation && navigator.userActivation.hasBeenActive)) setMusic(true);
+    else autoMusic = true;
+  }
+  added.forEach(o => toast(`🎵 ${o.name || 'Ẩn danh'} order: ${o.title}` + (autoMusic && !musicOn ? ' · chạm màn hình để nghe' : '')));
   // a screen playing music but stuck between songs picks the order up straight away
   drawSongs();
 }
@@ -1589,13 +1659,14 @@ let resolved = null, resolving = '';
 function resolveLink(url){
   if (resolving === url || (resolved && resolved.key === url)) return;
   resolving = url;
-  fetch('https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url))
+  const yt = !!ytId(url);
+  fetch((yt ? 'https://www.youtube.com/oembed?format=json&url=' : 'https://soundcloud.com/oembed?format=json&url=') + encodeURIComponent(url))
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(j => {
       const m = /[?&]url=([^&"]+)/.exec(j.html || '');
       const api = m ? decodeURIComponent(m[1]) : '';
       // short links (on.soundcloud.com) are swapped for the track's real address
-      resolved = { key: url, ok: true, title: String(j.title || url).slice(0, 200), url: /on\.soundcloud/.test(url) && api ? api : url };
+      resolved = { key: url, ok: true, yt, title: String(j.title || url).slice(0, 200), url: /on\.soundcloud/.test(url) && api ? api : url };
     })
     .catch(() => { resolved = { key: url, ok: false }; })
     .then(() => { resolving = ''; drawSongs(); drawPick(); });
@@ -1603,9 +1674,10 @@ function resolveLink(url){
 // rows to show for a search: a pasted link, or matching songs from the lists
 function matches(q){
   q = q.trim();
-  if (SC_URL.test(q)){
-    const url = cleanUrl(q);
-    if (resolved && resolved.key === url) return resolved.ok ? { link: true, rows: [{ title: resolved.title, sub: 'SoundCloud', url: resolved.url }] } : { link: true, rows: [], note: 'Không mở được link này, kiểm tra lại link SoundCloud.' };
+  if (isLink(q)){
+    const id = ytId(q);
+    const url = id ? 'https://www.youtube.com/watch?v=' + id : cleanUrl(q);
+    if (resolved && resolved.key === url) return resolved.ok ? { link: true, rows: [{ title: resolved.title, sub: resolved.yt ? 'YouTube' : 'SoundCloud', url: resolved.url }] } : { link: true, rows: [], note: 'Không mở được link này, kiểm tra lại link.' };
     resolveLink(url);
     return { link: true, rows: [], note: 'Đang tìm bài…' };
   }
@@ -1614,6 +1686,29 @@ function matches(q){
   const words = fold(q).split(/\s+/).filter(Boolean);
   const rows = words.length ? all.filter(x => { const h = fold(x.title + ' ' + x.sub); return words.every(w => h.includes(w)); }) : all;
   return { link: false, rows, total: all.length, note: W.some(p => p.ready) ? '' : 'Đang tải danh sách bài…' };
+}
+// YouTube search (only with a key; each search uses 100 of the 10,000 free daily quota units, so it runs on request)
+const ytCache = new Map();
+let ytBusy = '';
+const unescapeHtml = t => { const d = document.createElement('textarea'); d.innerHTML = t; return d.value; };
+function ytSearch(q){
+  q = q.trim();
+  if (!YT_KEY || !q || ytCache.has(q) || ytBusy === q) return;
+  ytBusy = q;
+  drawSongs(); drawPick();
+  fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=10&regionCode=VN&q=' +
+    encodeURIComponent(q) + '&key=' + encodeURIComponent(YT_KEY))
+    .then(r => r.json())
+    .then(j => {
+      if (j.error) throw new Error(j.error.message);
+      ytCache.set(q, (j.items || []).filter(it => it.id && it.id.videoId).map(it => ({
+        title: unescapeHtml(it.snippet.title).slice(0, 200),
+        sub: 'YouTube · ' + unescapeHtml(it.snippet.channelTitle || ''),
+        url: 'https://www.youtube.com/watch?v=' + it.id.videoId
+      })));
+    })
+    .catch(err => { toast('Không tìm được trên YouTube: ' + (err && err.message || err)); })
+    .then(() => { ytBusy = ''; drawSongs(); drawPick(); });
 }
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function songRow(title, sub, act, onClick, queued){
@@ -1626,11 +1721,21 @@ function songRow(title, sub, act, onClick, queued){
   return b;
 }
 function searchLink(q){
+  const out = [];
+  if (YT_KEY){
+    const rows = ytCache.get(q);
+    if (rows){
+      out.push(el('div', 'song-sec', `YouTube (${rows.length})`));
+      rows.forEach(x => out.push(songRow(x.title, x.sub, 'Order', () => orderSong(x.url, x.title))));
+    } else if (ytBusy === q) out.push(el('div', 'song-note', 'Đang tìm trên YouTube…'));
+    else out.push(songRow(`🔎 Tìm “${q}” trên YouTube`, '', 'Tìm', () => ytSearch(q)));
+  }
   const a = el('a', 'song-sc', `Tìm “${q}” trên SoundCloud ↗`);
   a.href = 'https://soundcloud.com/search/sounds?q=' + encodeURIComponent(q);
   a.target = '_blank';
   a.rel = 'noopener';
-  return [a, el('div', 'song-note', 'Không có trong danh sách? Mở bài trên SoundCloud, bấm Share → Copy link rồi dán vào đây để order.')];
+  out.push(a, el('div', 'song-note', 'Hoặc mở bài trên SoundCloud / YouTube, copy link rồi dán vào đây để order.'));
+  return out;
 }
 // fill a box with search results (used by the song panel and by "@music" in the wish box)
 function fillResults(box, q, max){
@@ -1674,13 +1779,16 @@ function drawPick(){
   pickEl.textContent = '';
   pickEl.hidden = false;
   const q = v.replace(MUSIC_CMD, '').trim();
-  if (!q) pickEl.append(el('div', 'song-note', 'Gõ tên bài hoặc dán link SoundCloud sau @music, rồi bấm vào bài để order.'));
+  if (!q) pickEl.append(el('div', 'song-note', 'Gõ tên bài hoặc dán link SoundCloud / YouTube sau @music, rồi bấm vào bài để order.'));
   fillResults(pickEl, q, 30);
 }
 function musicCmdEnter(){
   const q = $('wishInput').value.replace(MUSIC_CMD, '').trim();
   const r = matches(q);
+  const yt = ytCache.get(q);
   if (q && r.rows.length) orderSong(r.rows[0].url, r.rows[0].title);
+  else if (yt && yt.length) orderSong(yt[0].url, yt[0].title);
+  else if (q && YT_KEY && !r.link) ytSearch(q);       // nothing in the lists: look on YouTube, then pick
   else toast(q ? 'Chưa thấy bài nào khớp.' : 'Gõ tên bài sau @music.');
 }
 function setSongs(on){
@@ -1698,10 +1806,15 @@ if (MUSIC_LISTS.length){
   songBtn.hidden = false;
   syncMusic();
   musicBtn.addEventListener('click', () => {
+    musicStopped = musicOn;                 // turned off by hand: orders no longer start it here
+    autoMusic = false;
     setMusic(!musicOn);
     if (musicOn) toast('Đang mở nhạc Tết…');
   });
   songBtn.addEventListener('click', () => setSongs(!songsShown));
+  // an order arrived before anyone touched this screen: start on the first touch / key
+  const wake = () => { if (autoMusic && !musicOn && !musicStopped){ autoMusic = false; setMusic(true); } };
+  ['pointerdown', 'keydown', 'touchstart'].forEach(t => document.addEventListener(t, wake, true));
   $('songsClose').addEventListener('click', () => { setSongs(false); songBtn.focus(); });
   $('wishBtn').addEventListener('click', () => { if (songsShown) setSongs(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && songsShown) setSongs(false); });
