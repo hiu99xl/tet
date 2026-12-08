@@ -609,6 +609,31 @@ const CFG = {
   appId: "1:615560588704:web:20d9f27b9a02b1bf3288c5"
 };
 
+// FPT.AI text-to-speech, free plan (console.fpt.ai → API key). The key is visible in the page:
+// the worst anyone can do with it is use up the free quota; with no card attached nothing is billed.
+const FPT = { key: '', voice: 'banmai' };
+const FPT_URL = /^https:\/\/[a-z0-9.-]+\.fpt\.ai\//;
+async function fptAudio(text){
+  if (!FPT.key || !text) return null;
+  const ctl = window.AbortController ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 8000);
+  try {
+    const r = await fetch('https://api.fpt.ai/hmi/tts/v5', {
+      method: 'POST',
+      headers: { 'api-key': FPT.key, voice: FPT.voice, speed: '' },
+      body: text,
+      signal: ctl ? ctl.signal : undefined
+    });
+    const j = await r.json();
+    return j && j.error === 0 && FPT_URL.test(j.async) ? j.async : null;
+  } catch (e) {
+    console.warn('FPT.AI TTS failed', e);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const configured = CFG.projectId && !/^YOUR_/.test(CFG.projectId);
 const $ = id => document.getElementById(id);
 const log = $('wishLog'), authBox = $('wishAuth'), userBox = $('wishUser');
@@ -714,14 +739,24 @@ async function boot(){
     const user = auth.currentUser;
     if (!text || !user) return;
     input.value = '';
+    const name = user.displayName || 'Ẩn danh';
+    // make the voice once, here, and share its link: TVs can't speak by themselves
+    let audio = null;
+    if (FPT.key){
+      setNote('Đang tạo giọng đọc…');
+      audio = await fptAudio(`${name} chúc: ${cleanText({ text: text.slice(0, 200) })}`);
+      setNote('');
+    }
     try {
-      await dbM.addDoc(dbM.collection(db, 'wishes'), {
+      const wish = {
         text: text.slice(0, 200),
         uid: user.uid,
-        name: user.displayName || 'Ẩn danh',
+        name,
         photo: user.photoURL || '',
         createdAt: dbM.serverTimestamp()
-      });
+      };
+      if (audio) wish.audio = audio;
+      await dbM.addDoc(dbM.collection(db, 'wishes'), wish);
     } catch (err) {
       input.value = text;
       setNote('Không gửi được: ' + err.code);
@@ -928,18 +963,24 @@ function step(t){
 }
 window.addEventListener('resize', () => { if (raf) sizeCanvas(); });
 
-// ---- read new wishes aloud with the device's own voice (Web Speech API) ----
-const synth = window.speechSynthesis;
-const sayBtn = $('sayBtn'), toastEl = $('toast');
+// ---- read new wishes aloud ----
+// Preferred: the MP3 link made by FPT.AI when the wish was sent (plays on every device,
+// Samsung TVs included). Fallback: the device's own voice (Web Speech API), if it has one.
+const synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
+const sayBtn = $('sayBtn'), toastEl = $('toast'), unmuteEl = $('unmute');
 // on by default on every device; off only if this device turned it off
 let sayOn = true, viVoice = null, toastTimer = 0, warnedBlocked = false;
 try { sayOn = localStorage.getItem('tetSay') !== '0'; } catch (e) {}
-const unmuteEl = $('unmute');
-// browsers only allow speech after the viewer has touched the page once
+// browsers only allow sound after the viewer has touched the page once
 let touched = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 // emoji would be read out by name; built at runtime so old TV browsers don't choke on the regex
 let emojiRe = null;
 try { emojiRe = new RegExp('[\\p{Extended_Pictographic}\\uFE0F\\u200D]', 'gu'); } catch (e) {}
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+const player = new Audio();
+player.preload = 'auto';
+const queue = [];
+let playing = false;
 
 function toast(text){
   toastEl.textContent = text;
@@ -947,42 +988,72 @@ function toast(text){
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3500);
 }
+function blocked(){
+  touched = false;
+  syncUnmute();
+  if (!warnedBlocked){ warnedBlocked = true; toast('Bấm vào màn hình một lần để nghe đọc lời chúc.'); }
+}
 function pickVoice(){
   if (!synth) return;
   const vs = synth.getVoices() || [];
   viVoice = vs.filter(v => /^vi/i.test(v.lang)).sort((a, b) => (b.localService === false) - (a.localService === false))[0] || null;
 }
-function say(text){
-  if (!synth || !sayOn || !text) return;
+function speakLocal(text){
+  if (!synth || !text) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'vi-VN';
   if (viVoice) u.voice = viVoice;
   u.rate = 0.95;
-  u.onerror = e => {
-    // browsers refuse to speak until the viewer has touched the page once
-    if (e && e.error === 'not-allowed'){
-      touched = false;
-      syncUnmute();
-      if (!warnedBlocked){ warnedBlocked = true; toast('Bấm vào màn hình một lần để nghe đọc lời chúc.'); }
-    }
-  };
+  u.onerror = e => { if (e && e.error === 'not-allowed') blocked(); };
   synth.speak(u);
 }
-function sayWish(w){
+// FPT.AI makes the file a few seconds after the request, so retry until it exists
+function playNext(){
+  if (playing || !queue.length) return;
+  playing = true;
+  const item = queue.shift();
+  const next = () => { playing = false; playNext(); };
+  player.onended = next;
+  player.onerror = () => {
+    if (item.tries < 12){
+      item.tries++;
+      setTimeout(() => { queue.unshift(item); next(); }, 1500);
+    } else next();
+  };
+  player.src = item.tries ? item.url + (item.url.indexOf('?') < 0 ? '?' : '&') + 'r=' + item.tries : item.url;
+  const p = player.play();
+  if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError'){ blocked(); next(); } });
+}
+function cleanText(w){
   let text = String(w.text || '');
   if (emojiRe) text = text.replace(emojiRe, ' ');
-  text = text.replace(/\s+/g, ' ').trim();
-  if (text) say(`${w.name || 'Một người'} chúc: ${text}`);
+  return text.replace(/\s+/g, ' ').trim();
+}
+function sayWish(w){
+  if (!sayOn) return;
+  if (w.audio && FPT_URL.test(w.audio)){
+    queue.push({ url: w.audio, tries: 0 });
+    playNext();
+    return;
+  }
+  const text = cleanText(w);
+  if (text) speakLocal(`${w.name || 'Một người'} chúc: ${text}`);
 }
 function syncUnmute(){
-  unmuteEl.hidden = !(synth && sayOn && !touched);
+  unmuteEl.hidden = !(sayOn && !touched);
 }
-// first touch / click / remote key anywhere: unlock speech (iOS needs a speak() inside the gesture)
+// first touch / click / remote key anywhere unlocks sound (iOS and TVs need a play() inside the gesture)
 function unlock(){
   if (touched) return;
   touched = true;
   syncUnmute();
-  if (synth && sayOn){
+  if (!sayOn) return;
+  if (!playing){
+    player.src = SILENT;
+    const p = player.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  if (synth){
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
     synth.speak(u);
@@ -995,31 +1066,29 @@ function syncSay(){
   sayBtn.setAttribute('aria-label', sayOn ? 'Tắt đọc lời chúc' : 'Bật đọc lời chúc');
   sayBtn.title = sayOn ? 'Đang đọc lời chúc (bấm để tắt)' : 'Đọc lời chúc';
 }
-if (synth && window.SpeechSynthesisUtterance){
-  sayBtn.hidden = false;
+sayBtn.hidden = false;
+if (synth){
   pickVoice();
   if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice);
   else synth.onvoiceschanged = pickVoice;
+}
+syncSay();
+syncUnmute();
+unmuteEl.addEventListener('click', () => toast('Đã bật tiếng: lời chúc mới sẽ được đọc to.'));
+sayBtn.addEventListener('click', () => {
+  sayOn = !sayOn;
+  try { localStorage.setItem('tetSay', sayOn ? '1' : '0'); } catch (e) {}
   syncSay();
   syncUnmute();
-  unmuteEl.addEventListener('click', () => toast('Đã bật tiếng: lời chúc mới sẽ được đọc to.'));
-  sayBtn.addEventListener('click', () => {
-    sayOn = !sayOn;
-    try { localStorage.setItem('tetSay', sayOn ? '1' : '0'); } catch (e) {}
-    syncSay();
-    syncUnmute();
-    synth.cancel();
-    if (sayOn){
-      pickVoice();
-      say('Đã bật đọc lời chúc');
-      toast(viVoice
-        ? 'Đã bật: lời chúc mới sẽ được đọc to.'
-        : 'Đã bật, nhưng máy này chưa có giọng tiếng Việt nên có thể đọc sai giọng.');
-    } else {
-      toast('Đã tắt đọc lời chúc.');
-    }
-  });
-}
+  if (synth) synth.cancel();
+  if (sayOn){
+    toast('Đã bật: lời chúc mới sẽ được đọc to.');
+  } else {
+    queue.length = 0;
+    player.pause();
+    toast('Đã tắt đọc lời chúc.');
+  }
+});
 </script>
 </body>
 </html>
