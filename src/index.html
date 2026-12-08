@@ -106,6 +106,8 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .toast{position:fixed;left:50%;bottom:72px;z-index:70;transform:translateX(-50%);max-width:min(440px,calc(100vw - 32px));padding:10px 16px;border-radius:12px;background:rgba(24,2,6,.94);border:1px solid rgba(255,208,90,.5);color:#fff;font-size:15px;line-height:1.4;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
 .toast.show{opacity:1}
 .unmute{position:fixed;left:max(14px,2vw);bottom:max(14px,2vw);z-index:60;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,208,90,.6);background:rgba(24,2,6,.9);color:#fff;font:inherit;font-size:14px;cursor:pointer}
+.live-join{position:fixed;left:50%;bottom:72px;z-index:71;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,208,90,.65);background:rgba(24,2,6,.95);color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.live-join[hidden]{display:none}
 .unmute[hidden]{display:none}
 .unmute svg{width:18px;height:18px;color:#ffd05a;flex:none}
 .fs .i-exit{display:none}
@@ -327,6 +329,10 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 <button class="unmute" id="unmute" type="button" hidden>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
   <span>Bấm vào màn hình để nghe đọc lời chúc</span>
+</button>
+<button class="live-join" id="liveJoin" type="button" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+  <span>Bấm để nghe nhạc trực tiếp</span>
 </button>
 
 <button class="fab wish-fab" id="wishBtn" type="button" aria-expanded="false" aria-controls="wish" title="Lời chúc" aria-label="Mở lời chúc">
@@ -1897,6 +1903,7 @@ if (MUSIC_LISTS.length){
 // ---- live music: hiu99xl@gmail.com starts it; every open screen follows the same track and position ----
 const liveBtn = $('liveBtn'), liveEl = $('live'), liveClose = $('liveClose');
 const liveToggle = $('liveToggle'), liveState = $('liveState'), livePick = $('livePick');
+const liveJoin = $('liveJoin');
 let liveOn = false, liveFollowing = false, liveKey = '', liveDoc = null;
 let liveHeart = 0, liveSeek = 0, autoLive = false, nowLive = null;
 
@@ -1999,6 +2006,7 @@ function followLive(d){
   if (!key) return;
   if (!touched && !(navigator.userActivation && navigator.userActivation.hasBeenActive)){
     autoLive = true;
+    showJoin(true);
     toast('Chạm vào màn hình để nghe nhạc trực tiếp.');
     return;
   }
@@ -2013,11 +2021,13 @@ function followLive(d){
     }).catch(() => {});
     seekLiveWhenReady(target);
     setTimeout(wantPlay, 900);
+    setTimeout(checkPlaying, 1700);
     return;
   }
   if (!d.playing){ pauseLive(); return; }
   wantPlay();
   driftCheck(target);
+  setTimeout(checkPlaying, 1200);
 }
 
 function driftCheck(target){
@@ -2058,10 +2068,23 @@ function pauseLive(){
 }
 
 function stopFollow(){
+  showJoin(false);
   if (!liveFollowing) return;
   liveFollowing = false;
   liveKey = '';
   pauseLive();
+}
+
+// browsers block sound until the viewer taps the page: point at it, then start on that tap
+function showJoin(on){
+  if (liveJoin) liveJoin.hidden = !on;
+}
+function checkPlaying(){
+  if (!liveFollowing){ showJoin(false); return; }
+  const p = curPlayer();
+  if (!p || !p.ready) return;
+  if (p === Y) showJoin(!(Y.p && Y.p.getPlayerState && Y.p.getPlayerState() === 1));
+  else p.w.isPaused(paused => showJoin(paused));
 }
 
 // admin: play a chosen song right now on every screen
@@ -2088,6 +2111,22 @@ if (liveBtn){
   liveToggle.addEventListener('click', () => { if (liveOn) endLive(true); else startLive(); });
   livePick.addEventListener('click', () => { setLivePanel(false); setSongs(true); });
 }
+if (liveJoin){
+  liveJoin.addEventListener('click', () => {
+    showJoin(false);
+    touched = true;
+    syncUnmute();
+    if (liveDoc) followLive(liveDoc);
+    wantPlay();
+    setTimeout(checkPlaying, 1200);
+  });
+}
+// any tap while following live music is a chance to start the blocked player
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => {
+  if (!liveFollowing) return;
+  wantPlay();
+  setTimeout(checkPlaying, 900);
+}, true));
 </script>
 </body>
 </html>
