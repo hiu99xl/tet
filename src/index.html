@@ -88,6 +88,7 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .wish-fab{right:calc(max(14px,2vw) + 52px)}
 .say-fab{right:calc(max(14px,2vw) + 104px)}
 .music-fab{right:calc(max(14px,2vw) + 156px)}
+.song-fab{right:calc(max(14px,2vw) + 208px)}
 .music-fab.on{opacity:1;background:#ffd05a;color:#3a1208;border-color:#ffd05a}
 .sc-frame{position:fixed;left:-400px;bottom:0;width:300px;height:120px;border:0;opacity:0;pointer-events:none}
 .say-fab .i-on{display:none}
@@ -151,6 +152,31 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .wish-in:focus{border-color:var(--red2)}
 .wish-send{padding:0 16px;border:0;border-radius:999px;background:var(--red);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .wish-send:hover{background:var(--red2)}
+.wish-clock{flex:none;width:38px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.wish-clock svg{width:18px;height:18px}
+.wish-clock.on{border-color:#ffd05a;color:#ffd05a}
+.wish-when{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 12px 0;font-size:12px;color:var(--muted)}
+.wish-when[hidden]{display:none}
+.wish-when input{flex:1;min-width:150px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px;color-scheme:dark}
+.wish-when button{padding:6px 10px;border:1px solid rgba(255,208,90,.6);border-radius:8px;background:transparent;color:#ffd05a;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.msg.later .b{background:transparent;border:1px dashed #ffd05a;color:var(--ink)}
+.msg.later .t{color:#ffd05a}
+.song-now{padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.4}
+.song-now b{color:var(--ink)}
+.song-sec{font-size:12px;font-weight:800;color:#ffd05a;letter-spacing:.03em;margin-top:2px}
+.song{display:flex;align-items:center;gap:10px;width:100%;flex:none;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.song:hover,.song:focus-visible{border-color:var(--gold2);background:rgba(255,208,90,.06)}
+.song .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.song .by{flex:none;max-width:38%;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.song .go{flex:none;font-size:12px;font-weight:800;color:#3a1208;background:#ffd05a;padding:3px 10px;border-radius:999px}
+.song.q{cursor:default}
+.song.q .go{background:transparent;color:var(--muted);border:1px solid var(--line);cursor:pointer}
+.song-note{font-size:12px;color:var(--muted);line-height:1.4}
+.song-sc{color:#ffd05a;font-size:13px;font-weight:700}
+.music-pick{max-height:min(240px,40svh);overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:10px 12px 0;overscroll-behavior:contain}
+.music-pick[hidden]{display:none}
+.song-foot{border-top:1px solid var(--line);padding:10px 12px}
+.song-foot .wish-in{width:100%;box-sizing:border-box;font-size:16px}
 @keyframes wishIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.wish,.msg{animation:none}}
@@ -257,6 +283,20 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 <button class="fab music-fab" id="musicBtn" type="button" hidden aria-pressed="false" title="Nhạc Tết" aria-label="Mở nhạc Tết">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
 </button>
+<button class="fab song-fab" id="songBtn" type="button" hidden aria-expanded="false" aria-controls="songs" title="Order bài hát" aria-label="Order bài hát">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h12M3 12h12M3 18h8"/><path d="M19 8v9"/><circle cx="17" cy="17" r="2"/><path d="M19 8l3-1"/></svg>
+</button>
+<section class="wish" id="songs" role="dialog" aria-label="Order bài hát" hidden>
+  <header class="wish-h">
+    <span class="wish-t">Order bài hát</span>
+    <button class="wish-x" id="songsClose" type="button" aria-label="Đóng">✕</button>
+  </header>
+  <div class="song-now" id="songNow"></div>
+  <div class="wish-log" id="songLog" aria-live="polite"></div>
+  <div class="song-foot">
+    <input class="wish-in" id="songFind" type="search" placeholder="Tìm bài, hoặc dán link SoundCloud…" autocomplete="off" aria-label="Tìm bài hoặc dán link SoundCloud">
+  </div>
+</section>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <button class="unmute" id="unmute" type="button" hidden>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
@@ -302,9 +342,19 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
           <button type="button" class="save" id="profSave">Lưu</button>
         </div>
       </div>
+      <div class="music-pick" id="musicPick" hidden></div>
+      <div class="wish-when" id="wishWhen" hidden>
+        <label for="wishAt">Hẹn giờ gửi</label>
+        <input id="wishAt" type="datetime-local">
+        <button type="button" id="wishGt">Giao thừa</button>
+        <button type="button" id="wishNoAt" aria-label="Bỏ hẹn giờ">✕</button>
+      </div>
       <form class="wish-form" id="wishForm">
-        <input class="wish-in" id="wishInput" type="text" maxlength="200" placeholder="Gửi lời chúc…" autocomplete="off" aria-label="Nhập lời chúc">
-        <button class="wish-send" type="submit">Gửi</button>
+        <button class="wish-clock" id="wishClock" type="button" aria-pressed="false" title="Hẹn giờ gửi" aria-label="Hẹn giờ gửi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg>
+        </button>
+        <input class="wish-in" id="wishInput" type="text" maxlength="200" placeholder="Gửi lời chúc… (gõ @music để order nhạc)" autocomplete="off" aria-label="Nhập lời chúc">
+        <button class="wish-send" id="wishSend" type="submit">Gửi</button>
       </form>
     </div>
   </div>
@@ -672,6 +722,7 @@ async function fptSpeech(text){
     clearTimeout(timer);
   }
 }
+let songApi = null;  // set in boot(): order songs into the shared queue
 let fetchAudio = null; // set in boot(): waits for a wish's MP3 in wishAudio/{id}
 
 const configured = CFG.projectId && !/^YOUR_/.test(CFG.projectId);
@@ -722,7 +773,7 @@ async function boot(){
   const cleanupAudio = user => {
     dbM.getDocs(dbM.query(dbM.collection(db, 'wishAudio'), dbM.where('uid', '==', user.uid))).then(snap => {
       snap.forEach(d => {
-        const t = d.data().createdAt;
+        const t = d.data().showAt || d.data().createdAt;   // scheduled wishes keep their MP3 until shown
         if (!t || !t.toMillis || Date.now() - t.toMillis() > AUDIO_KEEP) dbM.deleteDoc(d.ref).catch(() => {});
       });
     }).catch(() => {});
@@ -884,31 +935,90 @@ async function boot(){
     cleanupAudio(user);
     closeProfile();
     showMe(user);
+    draw();
+    drawSongs();
   });
+
+  // ---- schedule a wish: it stays hidden (except to its sender) until the chosen time ----
+  const whenBox = $('wishWhen'), atInput = $('wishAt'), clockBtn = $('wishClock'), sendBtn = $('wishSend');
+  const TET_DAYS = ['2027-02-06','2028-01-26','2029-02-13','2030-02-03','2031-01-23','2032-02-11'];
+  const localValue = ms => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const giaoThua = () => TET_DAYS.map(d => Date.parse(d + 'T00:00:00+07:00')).find(t => t > Date.now() + 60000);
+  const fmtWhen = ms => { const d = new Date(ms); return `${hhmm(d)} ${d.getDate()}/${d.getMonth() + 1}`; };
+  function setClock(on){
+    whenBox.hidden = !on;
+    clockBtn.classList.toggle('on', on);
+    clockBtn.setAttribute('aria-pressed', String(on));
+    sendBtn.textContent = on ? 'Hẹn' : 'Gửi';
+    if (!on) return;
+    atInput.min = localValue(Date.now());
+    if (!atInput.value) atInput.value = localValue(giaoThua() || Date.now() + 3600e3);
+  }
+  clockBtn.addEventListener('click', () => setClock(whenBox.hidden));
+  $('wishNoAt').addEventListener('click', () => setClock(false));
+  $('wishGt').addEventListener('click', () => { const g = giaoThua(); if (g) atInput.value = localValue(g); });
+
+  // ---- song orders: shared by every screen; each screen with music on plays them in turn ----
+  songApi = {
+    me: () => auth.currentUser,
+    order: (url, title) => {
+      const user = auth.currentUser;
+      return dbM.addDoc(dbM.collection(db, 'songQueue'), {
+        url, title: title.slice(0, 200), name: identity(user).name, uid: user.uid, createdAt: dbM.serverTimestamp()
+      });
+    },
+    cancel: id => dbM.deleteDoc(dbM.doc(db, 'songQueue', id))
+  };
+  let firstOrders = true;
+  dbM.onSnapshot(dbM.query(
+    dbM.collection(db, 'songQueue'),
+    dbM.where('createdAt', '>=', dbM.Timestamp.fromMillis(Date.now() - 30 * 60 * 1000)),
+    dbM.orderBy('createdAt', 'asc'),
+    dbM.limit(100)
+  ), snap => {
+    const rows = [];
+    snap.forEach(d => { const r = d.data(); r.id = d.id; rows.push(r); });
+    const added = firstOrders ? [] : snap.docChanges().filter(c => c.type === 'added' && !c.doc.metadata.hasPendingWrites).map(c => c.doc.data());
+    firstOrders = false;
+    gotOrders(rows, added);
+  }, err => console.warn('songQueue', err.code));
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const text = input.value.trim();
     const user = auth.currentUser;
     if (!text || !user) return;
+    if (MUSIC_CMD.test(text)){ musicCmdEnter(); return; }   // "@music …" orders a song instead
+    let showAt = 0;
+    if (!whenBox.hidden && atInput.value){
+      showAt = new Date(atInput.value).getTime();
+      if (!(showAt > Date.now() + 30000)) { toast('Giờ hẹn phải ở tương lai.'); return; }
+    }
     input.value = '';
     const { name, photo } = identity(user);
     try {
-      const ref = await dbM.addDoc(dbM.collection(db, 'wishes'), {
+      const ref = await dbM.addDoc(dbM.collection(db, 'wishes'), Object.assign({
         text: text.slice(0, 200),
         uid: user.uid,
         name,
         photo,
         createdAt: dbM.serverTimestamp()
-      });
+      }, showAt ? { showAt: dbM.Timestamp.fromMillis(showAt) } : {}));
+      if (showAt){
+        toast(`Đã hẹn giờ: lời chúc sẽ hiện lúc ${fmtWhen(showAt)}. Chỉ bạn thấy trước.`);
+        setClock(false);
+        atInput.value = '';
+      }
       // the wish shows at once; its voice is made here, once, and shared (TVs can't speak by themselves)
       if (FPT.key){
         fptSpeech(`${name}: ${cleanText({ text: text.slice(0, 200) })}`).then(mp3 => {
           if (!mp3) return;
           const audioRef = dbM.doc(db, 'wishAudio', ref.id);
-          return dbM.setDoc(audioRef, { mp3, uid: user.uid, createdAt: dbM.serverTimestamp() }).then(() => {
-            // every open screen has fetched it within seconds; remove it after AUDIO_KEEP
-            setTimeout(() => dbM.deleteDoc(audioRef).catch(() => {}), AUDIO_KEEP);
+          return dbM.setDoc(audioRef, Object.assign({ mp3, uid: user.uid, createdAt: dbM.serverTimestamp() },
+            showAt ? { showAt: dbM.Timestamp.fromMillis(showAt) } : {})).then(() => {
+            // every open screen has fetched it within seconds of the wish showing; remove it after AUDIO_KEEP
+            const wait = Math.max(0, showAt - Date.now()) + AUDIO_KEEP;
+            if (wait < 2 ** 31) setTimeout(() => dbM.deleteDoc(audioRef).catch(() => {}), wait);
           });
         }).catch(err => console.warn('wish audio not saved', err));
       }
@@ -921,21 +1031,38 @@ async function boot(){
   const q = dbM.query(
     dbM.collection(db, 'wishes'),
     dbM.orderBy('createdAt', 'desc'),
-    dbM.limit(50)
+    dbM.limit(80)
   );
 
-  let firstSnap = true;
-  const seen = new Set();
+  let firstSnap = true, lastRows = [];
+  const seen = new Set(), timers = new Map();
+  const showTime = r => r.showAt && r.showAt.toMillis ? r.showAt.toMillis() : 0;
+  const when = r => showTime(r) || (r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : Date.now());
+  // scheduled wishes: hidden from others until their time, then shown and celebrated on every screen
+  function draw(){
+    const me = auth.currentUser, now = Date.now();
+    render(lastRows.filter(r => showTime(r) <= now || (me && r.uid === me.uid)).sort((a, b) => when(a) - when(b)), me);
+  }
+  function schedule(w, at){
+    const wait = at - Date.now();
+    if (wait <= 0){ timers.delete(w.id); draw(); celebrate(w); return; }
+    timers.set(w.id, setTimeout(() => schedule(w, at), Math.min(wait, 864e5)));
+  }
   dbM.onSnapshot(q, snap => {
     const rows = [];
-    snap.forEach(d => rows.push(d.data()));
-    render(rows.reverse(), auth.currentUser);
+    snap.forEach(d => { const r = d.data(); r.id = d.id; rows.push(r); });
+    lastRows = rows;
+    draw();
     // wishes already there when the page opened are not celebrated; new ones are
     const fresh = [];
     snap.docChanges().forEach(c => {
+      if (c.type === 'removed'){ clearTimeout(timers.get(c.doc.id)); timers.delete(c.doc.id); return; }
       if (c.type !== 'added' || seen.has(c.doc.id)) return;
       seen.add(c.doc.id);
-      if (!firstSnap){ const w = c.doc.data(); w.id = c.doc.id; fresh.push(w); }
+      const w = c.doc.data(); w.id = c.doc.id;
+      const at = showTime(w);
+      if (at > Date.now()) schedule(w, at);
+      else if (!firstSnap) fresh.push(w);
     });
     firstSnap = false;
     fresh.forEach((w, i) => setTimeout(() => celebrate(w), i * 1500));
@@ -949,7 +1076,7 @@ async function boot(){
     }
     let last = '';
     rows.forEach(r => {
-      const d = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate() : new Date();
+      const d = new Date(when(r));
       const key = d.toDateString();
       if (key !== last){
         last = key;
@@ -958,14 +1085,14 @@ async function boot(){
         div.textContent = dayLabel(d);
         log.append(div);
       }
-      bubble(r, me && r.uid === me.uid, d);
+      bubble(r, me && r.uid === me.uid, d, showTime(r) > Date.now());
     });
     log.scrollTop = log.scrollHeight;
   }
 
-  function bubble(r, mine, d){
+  function bubble(r, mine, d, later){
     const m = document.createElement('div');
-    m.className = 'msg' + (mine ? ' mine' : '');
+    m.className = 'msg' + (mine ? ' mine' : '') + (later ? ' later' : '');
     if (!mine && r.photo){
       const im = document.createElement('img');
       im.className = 'ava';
@@ -987,7 +1114,7 @@ async function boot(){
     b.textContent = r.text || '';
     const t = document.createElement('div');
     t.className = 't';
-    t.textContent = hhmm(d);
+    t.textContent = later ? `⏰ Hẹn ${hhmm(d)} · chỉ bạn thấy` : hhmm(d);
     body.append(b, t);
     m.append(body);
     log.append(m);
@@ -1255,18 +1382,25 @@ const MUSIC_LISTS = [
   'https://soundcloud.com/mai-ph-m-258273820/sets/nh-c-t-t',
   'https://soundcloud.com/lan-anh-897213190/sets/nh-c-t-t'
 ];
-const musicBtn = $('musicBtn');
-let musicOn = false, ducked = false, started = false;
+const musicBtn = $('musicBtn'), songBtn = $('songBtn'), songsEl = $('songs');
+const songLog = $('songLog'), songNow = $('songNow'), songFind = $('songFind'), pickEl = $('musicPick');
+let musicOn = false, ducked = false, loading = null;
 // one hidden SoundCloud player per list, so switching lists is just pausing one and playing another
-const W = MUSIC_LISTS.map(() => ({ w: null, ready: false, n: 0 }));
-let cur = -1, curTrack = -1, guard = 0;
+const W = MUSIC_LISTS.map(url => ({ url, w: null, ready: false, n: 0, sounds: [] }));
+const X = { w: null, ready: false };       // one more player, for ordered songs that are not in the lists
+let cur = -1, curTrack = -1, guard = 0, nowTitle = '', nowBy = '';
 let played = new Set();                     // "list:track" already played this round
+let orders = [], lastOrderAt = 0, songsShown = false;
+const doneOrders = new Set();               // orders this screen has played (or skipped)
 const MUSIC_VOL = 70, DUCK_VOL = 15;
+const SC_URL = /^https?:\/\/(?:www\.|m\.|on\.)?soundcloud\.com\/\S+/i;
+const MUSIC_CMD = /^@music\b/i;
+const curPlayer = () => cur === -2 ? X : W[cur];
 
 // quieter while a wish is read aloud
 function duck(on){
   ducked = on;
-  const p = W[cur];
+  const p = curPlayer();
   if (!p || !p.ready) return;
   p.w.setVolume(on ? DUCK_VOL : MUSIC_VOL);
   // some browsers (iPhone) pause other audio while a wish is spoken: pick the music back up
@@ -1277,6 +1411,7 @@ function syncMusic(){
   musicBtn.setAttribute('aria-pressed', String(musicOn));
   musicBtn.setAttribute('aria-label', musicOn ? 'Tắt nhạc Tết' : 'Mở nhạc Tết');
   musicBtn.title = musicOn ? 'Đang phát nhạc Tết (bấm để tắt)' : 'Nhạc Tết';
+  drawNow();
 }
 function loadScript(src){
   return new Promise((ok, fail) => {
@@ -1284,6 +1419,18 @@ function loadScript(src){
     el.src = src; el.onload = ok; el.onerror = fail;
     document.head.appendChild(el);
   });
+}
+const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+const cleanUrl = u => u.trim().split(/[?#]/)[0].replace(/^http:/, 'https:').replace('//m.soundcloud', '//soundcloud').replace('//www.soundcloud', '//soundcloud').replace(/\/$/, '');
+const trackId = u => { const m = /tracks(?:\/|%2F)(?:soundcloud(?::|%3A)tracks(?::|%3A))?(\d+)/i.exec(u); return m ? +m[1] : 0; };
+// where an ordered link is in our lists, if it is
+function findInLists(url){
+  const id = trackId(url), key = cleanUrl(url).toLowerCase();
+  for (let li = 0; li < W.length; li++){
+    const t = W[li].sounds.findIndex(s => s && (id ? s.id === id : s.permalink_url && cleanUrl(s.permalink_url).toLowerCase() === key));
+    if (t >= 0 && W[li].ready) return [li, t];
+  }
+  return null;
 }
 // a random unplayed song among the lists that have loaded, weighted by list size
 function pickNext(){
@@ -1296,75 +1443,272 @@ function pickNext(){
   }
   return pool[Math.floor(Math.random() * pool.length)];
 }
-function playTrack(li, t){
-  played.add(li + ':' + t);
-  W.forEach((p, i) => { if (i !== li && p.ready) p.w.pause(); });
-  cur = li; curTrack = t;
-  const p = W[li], my = ++guard;
-  p.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
-  p.w.skip(t);
-  p.w.play();
-  // the widget sometimes ignores the first skip/play: check and nudge a few times
+function pauseAll(keep){ W.concat([X]).forEach(p => { if (p !== keep && p.ready) p.w.pause(); }); }
+// the widget sometimes ignores the first skip/play: check and nudge a few times
+function keepPlaying(p, my, t){
   let tries = 0;
   const check = () => {
     if (my !== guard || !musicOn || ++tries > 6) return;
-    p.w.getCurrentSoundIndex(idx => {
-      if (idx !== t) p.w.skip(t);
+    const go = () => {
       p.w.isPaused(paused => { if (paused) p.w.play(); });
+      if (!nowTitle) p.w.getCurrentSound(x => { if (my === guard && x && x.title) setNow(x.title, nowBy); });
       setTimeout(check, 900);
-    });
+    };
+    if (t < 0) go(); else p.w.getCurrentSoundIndex(idx => { if (idx !== t) p.w.skip(t); go(); });
   };
   setTimeout(check, 900);
 }
-function next(){
-  const pick = pickNext();
-  if (pick) playTrack(pick[0], pick[1]);
+function setNow(title, by){ nowTitle = title || ''; nowBy = by || ''; drawNow(); }
+function playTrack(li, t, by){
+  played.add(li + ':' + t);
+  const p = W[li], my = ++guard;
+  pauseAll(p);
+  cur = li; curTrack = t;
+  setNow(p.sounds[t] && p.sounds[t].title, by);
+  p.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+  p.w.skip(t);
+  p.w.play();
+  keepPlaying(p, my, t);
 }
-async function startMusic(){
-  if (started){
-    const p = W[cur];
-    if (p && p.ready) p.w.play(); else next();
+function playUrl(url, title, by){
+  const my = ++guard;
+  pauseAll(X);
+  cur = -2; curTrack = -1;
+  setNow(title, by);
+  X.w.load(url, { auto_play: true, visual: false, show_comments: false, hide_related: true, show_teaser: false, callback: () => {
+    if (my !== guard) return;
+    X.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+    X.w.play();
+    keepPlaying(X, my, -1);
+  } });
+}
+// orders first, oldest first; otherwise a random song
+function next(){
+  for (const o of orders){
+    if (doneOrders.has(o.id)) continue;
+    const hit = findInLists(o.url);
+    if (!hit && !X.ready) continue;
+    doneOrders.add(o.id);
+    if (hit) playTrack(hit[0], hit[1], o.name || 'Ẩn danh');
+    else playUrl(o.url, o.title, o.name || 'Ẩn danh');
+    drawSongs();
     return;
   }
-  started = true;
-  await loadScript('https://w.soundcloud.com/player/api.js');
-  MUSIC_LISTS.forEach((url, li) => {
-    const frame = document.createElement('iframe');
-    frame.className = 'sc-frame';
-    frame.allow = 'autoplay';
-    frame.title = 'Nhạc Tết';
-    frame.setAttribute('aria-hidden', 'true');
-    frame.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url) +
-      '&auto_play=false&visual=false&show_comments=false&hide_related=true&show_teaser=false';
-    document.body.appendChild(frame);
-    const p = W[li];
-    p.w = window.SC.Widget(frame);
-    p.w.bind(window.SC.Widget.Events.READY, () => {
-      p.w.getSounds(list => {
-        p.n = (list && list.length) || 1;
-        p.ready = true;
-        p.w.setVolume(MUSIC_VOL);
-        if (musicOn && cur < 0) next();     // first list ready: start straight away
-      });
-    });
-    // the widget would move on to the next song in its list: choose a random one instead
-    p.w.bind(window.SC.Widget.Events.FINISH, () => { if (musicOn && cur === li) next(); });
-  });
+  const pick = pickNext();
+  if (pick) playTrack(pick[0], pick[1], '');
 }
+function makePlayer(url, p, onReady){
+  const frame = document.createElement('iframe');
+  frame.className = 'sc-frame';
+  frame.allow = 'autoplay';
+  frame.title = 'Nhạc Tết';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url) +
+    '&auto_play=false&visual=false&show_comments=false&hide_related=true&show_teaser=false';
+  document.body.appendChild(frame);
+  p.w = window.SC.Widget(frame);
+  p.w.bind(window.SC.Widget.Events.READY, onReady);
+}
+// the players load (silently) when music is turned on or the song list is opened
+function loadPlayers(){
+  if (loading) return loading;
+  loading = loadScript('https://w.soundcloud.com/player/api.js').then(() => {
+    const E = window.SC.Widget.Events;
+    W.forEach((p, li) => {
+      // the widget hands out titles for the first few songs only, then fills the rest in: ask again until complete
+      let tries = 0;
+      const fill = () => p.w.getSounds(list => {
+        p.sounds = list || [];
+        p.n = p.sounds.length || 1;
+        if (!p.ready){
+          p.ready = true;
+          p.w.setVolume(MUSIC_VOL);
+          if (musicOn && cur === -1) next();  // first list ready: start straight away
+        }
+        drawSongs();
+        drawPick();
+        if (p.sounds.some(x => !x || !x.title) && ++tries < 20) setTimeout(fill, 1500);
+      });
+      makePlayer(p.url, p, () => { if (!p.w.__filled){ p.w.__filled = true; fill(); } });
+      // the widget would move on to the next song in its list: choose ourselves instead
+      p.w.bind(E.FINISH, () => { if (musicOn && cur === li) next(); });
+    });
+    makePlayer(MUSIC_LISTS[0], X, () => { X.ready = true; });
+    X.w.bind(E.FINISH, () => { if (musicOn && cur === -2) next(); });
+  });
+  loading.catch(() => { loading = null; });
+  return loading;
+}
+async function startMusic(){
+  await loadPlayers();
+  const p = curPlayer();
+  if (p && p.ready){ p.w.play(); keepPlaying(p, ++guard, cur >= 0 ? curTrack : -1); }
+  else if (W.some(q => q.ready)) next();
+}
+function setMusic(on){
+  musicOn = on;
+  syncMusic();
+  if (on){
+    startMusic().catch(() => { musicOn = false; syncMusic(); toast('Không tải được nhạc SoundCloud.'); });
+  } else {
+    guard++;
+    pauseAll(null);
+  }
+}
+
+// ---- song orders ----
+function gotOrders(rows, added){
+  orders = rows;
+  added.forEach(o => toast(`🎵 ${o.name || 'Ẩn danh'} order: ${o.title}`));
+  // a screen playing music but stuck between songs picks the order up straight away
+  drawSongs();
+}
+function orderSong(url, title){
+  if (!songApi) return toast('Chưa kết nối được máy chủ, thử lại sau.');
+  const me = songApi.me();
+  if (!me){
+    toast('Đăng nhập Google ở mục Lời chúc để order bài.');
+    if ($('wishBtn').getAttribute('aria-expanded') !== 'true') $('wishBtn').click();
+    return;
+  }
+  const wait = 10000 - (Date.now() - lastOrderAt);
+  if (wait > 0) return toast(`Đợi ${Math.ceil(wait / 1000)} giây rồi order tiếp nhé.`);
+  if (orders.filter(o => o.uid === me.uid && !doneOrders.has(o.id)).length >= 3) return toast('Bạn đã có 3 bài đang chờ, đợi phát xong rồi order tiếp.');
+  lastOrderAt = Date.now();
+  songApi.order(url, title).then(() => {
+    toast(`Đã order “${title}”: bài phát sau bài đang chạy trên các màn hình đang mở nhạc.`);
+    songFind.value = '';
+    const wi = $('wishInput');
+    if (MUSIC_CMD.test(wi.value)) wi.value = '';
+    drawPick();
+    drawSongs();
+  }).catch(err => { lastOrderAt = 0; toast('Không order được: ' + (err && err.code || err)); });
+}
+// a pasted SoundCloud link: look its title up (oEmbed)
+let resolved = null, resolving = '';
+function resolveLink(url){
+  if (resolving === url || (resolved && resolved.key === url)) return;
+  resolving = url;
+  fetch('https://soundcloud.com/oembed?format=json&url=' + encodeURIComponent(url))
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(j => {
+      const m = /[?&]url=([^&"]+)/.exec(j.html || '');
+      const api = m ? decodeURIComponent(m[1]) : '';
+      // short links (on.soundcloud.com) are swapped for the track's real address
+      resolved = { key: url, ok: true, title: String(j.title || url).slice(0, 200), url: /on\.soundcloud/.test(url) && api ? api : url };
+    })
+    .catch(() => { resolved = { key: url, ok: false }; })
+    .then(() => { resolving = ''; drawSongs(); drawPick(); });
+}
+// rows to show for a search: a pasted link, or matching songs from the lists
+function matches(q){
+  q = q.trim();
+  if (SC_URL.test(q)){
+    const url = cleanUrl(q);
+    if (resolved && resolved.key === url) return resolved.ok ? { link: true, rows: [{ title: resolved.title, sub: 'SoundCloud', url: resolved.url }] } : { link: true, rows: [], note: 'Không mở được link này, kiểm tra lại link SoundCloud.' };
+    resolveLink(url);
+    return { link: true, rows: [], note: 'Đang tìm bài…' };
+  }
+  const all = [];
+  W.forEach(p => p.sounds.forEach(s => { if (s && s.title) all.push({ title: s.title, sub: s.user && s.user.username || '', url: s.permalink_url }); }));
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const rows = words.length ? all.filter(x => { const h = fold(x.title + ' ' + x.sub); return words.every(w => h.includes(w)); }) : all;
+  return { link: false, rows, total: all.length, note: W.some(p => p.ready) ? '' : 'Đang tải danh sách bài…' };
+}
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function songRow(title, sub, act, onClick, queued){
+  const b = el('button', 'song' + (queued ? ' q' : ''));
+  b.type = 'button';
+  b.append(el('span', 'n', title));
+  if (sub) b.append(el('span', 'by', sub));
+  if (act) b.append(el('span', 'go', act));
+  if (onClick) b.addEventListener('click', onClick); else b.disabled = true;
+  return b;
+}
+function searchLink(q){
+  const a = el('a', 'song-sc', `Tìm “${q}” trên SoundCloud ↗`);
+  a.href = 'https://soundcloud.com/search/sounds?q=' + encodeURIComponent(q);
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return [a, el('div', 'song-note', 'Không có trong danh sách? Mở bài trên SoundCloud, bấm Share → Copy link rồi dán vào đây để order.')];
+}
+// fill a box with search results (used by the song panel and by "@music" in the wish box)
+function fillResults(box, q, max){
+  const r = matches(q);
+  if (r.note) box.append(el('div', 'song-note', r.note));
+  if (!r.link) box.append(el('div', 'song-sec', q.trim() ? `Kết quả (${r.rows.length})` : `Danh sách bài (${r.total})`));
+  r.rows.slice(0, max).forEach(x => box.append(songRow(x.title, x.sub, 'Order', () => orderSong(x.url, x.title))));
+  if (!r.link && q.trim()) box.append(...searchLink(q.trim()));
+  return r;
+}
+function drawNow(){
+  if (!songNow) return;
+  songNow.textContent = '';
+  if (!musicOn){ songNow.textContent = 'Nhạc đang tắt trên máy này: bấm nút nốt nhạc để nghe. Bài order vẫn phát trên các màn hình đang mở nhạc.'; return; }
+  if (!nowTitle){ songNow.textContent = 'Đang mở nhạc…'; return; }
+  songNow.append('Đang phát: ', el('b', '', nowTitle));
+  if (nowBy) songNow.append(` · ${nowBy} order`);
+}
+function drawSongs(){
+  drawNow();
+  if (!songsShown) return;
+  const top = songLog.scrollTop;
+  songLog.textContent = '';
+  const me = songApi && songApi.me();
+  const wait = orders.filter(o => !doneOrders.has(o.id));
+  if (wait.length){
+    songLog.append(el('div', 'song-sec', `Hàng chờ (${wait.length})`));
+    wait.forEach(o => {
+      const mine = me && o.uid === me.uid;
+      songLog.append(songRow(o.title, o.name || 'Ẩn danh', mine ? 'Huỷ' : '', mine ? () => songApi.cancel(o.id).catch(() => toast('Không huỷ được.')) : null, true));
+    });
+  }
+  fillResults(songLog, songFind.value, 500);
+  songLog.scrollTop = top;
+}
+// "@music tên bài" in the wish box: show matches right above it
+function drawPick(){
+  const v = $('wishInput').value;
+  if (!MUSIC_CMD.test(v)){ pickEl.hidden = true; pickEl.textContent = ''; return; }
+  loadPlayers().catch(() => {});
+  pickEl.textContent = '';
+  pickEl.hidden = false;
+  const q = v.replace(MUSIC_CMD, '').trim();
+  if (!q) pickEl.append(el('div', 'song-note', 'Gõ tên bài hoặc dán link SoundCloud sau @music, rồi bấm vào bài để order.'));
+  fillResults(pickEl, q, 30);
+}
+function musicCmdEnter(){
+  const q = $('wishInput').value.replace(MUSIC_CMD, '').trim();
+  const r = matches(q);
+  if (q && r.rows.length) orderSong(r.rows[0].url, r.rows[0].title);
+  else toast(q ? 'Chưa thấy bài nào khớp.' : 'Gõ tên bài sau @music.');
+}
+function setSongs(on){
+  if (on && $('wishBtn').getAttribute('aria-expanded') === 'true') $('wishBtn').click();
+  songsShown = on;
+  songsEl.hidden = !on;
+  songBtn.setAttribute('aria-expanded', String(on));
+  if (!on) return;
+  loadPlayers().catch(() => toast('Không tải được nhạc SoundCloud.'));
+  drawSongs();
+}
+
 if (MUSIC_LISTS.length){
   musicBtn.hidden = false;
+  songBtn.hidden = false;
   syncMusic();
   musicBtn.addEventListener('click', () => {
-    musicOn = !musicOn;
-    syncMusic();
-    if (musicOn){
-      startMusic().catch(() => { musicOn = false; syncMusic(); toast('Không tải được nhạc SoundCloud.'); });
-      toast('Đang mở nhạc Tết…');
-    } else {
-      guard++;
-      W.forEach(p => { if (p.ready) p.w.pause(); });
-    }
+    setMusic(!musicOn);
+    if (musicOn) toast('Đang mở nhạc Tết…');
   });
+  songBtn.addEventListener('click', () => setSongs(!songsShown));
+  $('songsClose').addEventListener('click', () => { setSongs(false); songBtn.focus(); });
+  $('wishBtn').addEventListener('click', () => { if (songsShown) setSongs(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && songsShown) setSongs(false); });
+  let findTimer = 0;
+  songFind.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(drawSongs, 200); });
+  let pickTimer = 0;
+  $('wishInput').addEventListener('input', () => { clearTimeout(pickTimer); pickTimer = setTimeout(drawPick, 200); });
 }
 </script>
 </body>

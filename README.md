@@ -57,6 +57,19 @@ service cloud.firestore {
       // the sender removes it about 2 minutes after sending, once every open screen has played it
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
+    // songs people order (🎵 button, or "@music" in the wish box); every screen with music on plays them in turn
+    match /songQueue/{id} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.url is string
+        && request.resource.data.url.size() < 400
+        && request.resource.data.url.matches('https://(api[.]|on[.])?soundcloud[.]com/.+')
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 200;
+      allow update: if false;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
   }
 }
 ```
