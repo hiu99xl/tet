@@ -53,7 +53,9 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/wishes/$(wish)).data.uid == request.auth.uid
         && request.resource.data.mp3 is string
         && request.resource.data.mp3.size() < 800000;
-      allow update, delete: if false;
+      allow update: if false;
+      // the sender removes it about 2 minutes after sending, once every open screen has played it
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
   }
 }
@@ -77,4 +79,5 @@ Tivi Samsung không tự đọc được chữ. Khi gửi lời chúc, máy ngư
 
 - Key: FPT AI Factory → Serverless Inference → API Keys, chỉ chọn 2 model Text to Speech. Dán vào `const FPT = { key: ...` trong `src/index.html`.
 - Giọng: `fci_phuongan` (nữ). Các giọng khác: `fci_vietkhoa`, `fci_xuantoan`, `std_banmai`, `std_quanganh`.
+- MP3 bị người gửi xoá sau khoảng 2 phút (hoặc lần sau họ mở trang), nên `wishAudio` không phình ra.
 - Có tính phí: FPT.TTS-pro khoảng 16,5 USD / 1 triệu ký tự (~40đ cho một lời chúc 100 ký tự). Key nằm công khai trong trang, nên đặt hạn mức chi tiêu (User Quotas) trên FPT AI Factory.

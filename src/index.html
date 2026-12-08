@@ -681,6 +681,16 @@ async function boot(){
   const app = appM.initializeApp(CFG);
   const auth = authM.getAuth(app);
   const db = dbM.getFirestore(app);
+  // MP3s left behind when the sender closed the page before the timed delete: remove on next visit
+  const AUDIO_KEEP = 2 * 60 * 1000;
+  const cleanupAudio = user => {
+    dbM.getDocs(dbM.query(dbM.collection(db, 'wishAudio'), dbM.where('uid', '==', user.uid))).then(snap => {
+      snap.forEach(d => {
+        const t = d.data().createdAt;
+        if (!t || !t.toMillis || Date.now() - t.toMillis() > AUDIO_KEEP) dbM.deleteDoc(d.ref).catch(() => {});
+      });
+    }).catch(() => {});
+  };
   fetchAudio = id => new Promise(resolve => {
     let done = false, unsub = () => {};
     const finish = v => { if (done) return; done = true; clearTimeout(timer); unsub(); resolve(v); };
@@ -735,6 +745,7 @@ async function boot(){
     authBox.hidden = !!user;
     userBox.hidden = !user;
     if (!user) return;
+    cleanupAudio(user);
     nameEl.textContent = user.displayName || 'Bạn';
     if (user.photoURL){
       ava.src = user.photoURL;
@@ -764,7 +775,11 @@ async function boot(){
       if (FPT.key){
         fptSpeech(`${name} chúc: ${cleanText({ text: text.slice(0, 200) })}`).then(mp3 => {
           if (!mp3) return;
-          return dbM.setDoc(dbM.doc(db, 'wishAudio', ref.id), { mp3, uid: user.uid, createdAt: dbM.serverTimestamp() });
+          const audioRef = dbM.doc(db, 'wishAudio', ref.id);
+          return dbM.setDoc(audioRef, { mp3, uid: user.uid, createdAt: dbM.serverTimestamp() }).then(() => {
+            // every open screen has fetched it within seconds; remove it after AUDIO_KEEP
+            setTimeout(() => dbM.deleteDoc(audioRef).catch(() => {}), AUDIO_KEEP);
+          });
         }).catch(err => console.warn('wish audio not saved', err));
       }
     } catch (err) {
