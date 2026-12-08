@@ -1486,6 +1486,16 @@ function loadScript(src){
     document.head.appendChild(el);
   });
 }
+// resolve once a hidden player has fired READY (load() before that is ignored)
+function whenReady(p){
+  return new Promise(resolve => {
+    if (p.ready) return resolve();
+    let n = 0;
+    const t = setInterval(() => {
+      if (p.ready || ++n > 30){ clearInterval(t); resolve(); }
+    }, 300);
+  });
+}
 const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
 const cleanUrl = u => u.trim().split(/[?#]/)[0].replace(/^http:/, 'https:').replace('//m.soundcloud', '//soundcloud').replace('//www.soundcloud', '//soundcloud').replace(/\/$/, '');
 const trackId = u => { const m = /tracks(?:\/|%2F)(?:soundcloud(?::|%3A)tracks(?::|%3A))?(\d+)/i.exec(u); return m ? +m[1] : 0; };
@@ -1578,7 +1588,11 @@ function playTrack(li, t, by){
   nowLive = { url: (snd && snd.permalink_url) || '', title: (snd && snd.title) || nowTitle || '', yt: '' };
   if (!nowLive.url){
     p.w.getCurrentSound(x => {
-      if (x && x.permalink_url && cur === li && curTrack === t){ nowLive.url = x.permalink_url; liveTrackChanged(); }
+      if (x && x.permalink_url && cur === li && curTrack === t){
+        nowLive.url = x.permalink_url;
+        nowLive.title = nowLive.title || x.title || '';
+        liveTrackChanged();
+      }
     });
   }
   liveTrackChanged();
@@ -1594,12 +1608,18 @@ function playUrl(url, title, by){
   setNow(title, by);
   nowLive = { url: url || '', title: title || '', yt: '' };
   liveTrackChanged();
-  X.w.load(url, { auto_play: true, visual: false, show_comments: false, hide_related: true, show_teaser: false, callback: () => {
+  const start = () => {
     if (my !== guard) return;
-    X.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
-    X.w.play();
-    keepPlaying(X, my, -1);
-  } });
+    X.w.load(url, { auto_play: true, visual: false, show_comments: false, hide_related: true, show_teaser: false, callback: () => {
+      if (my !== guard) return;
+      X.w.setVolume(ducked ? DUCK_VOL : MUSIC_VOL);
+      X.w.play();
+      keepPlaying(X, my, -1);
+    } });
+  };
+  // the widget ignores load() until it is ready — wait for it first
+  if (X.w && X.ready) start();
+  else loadPlayers().then(() => whenReady(X)).then(start).catch(() => toast('Không tải được nhạc.'));
 }
 // orders first, oldest first; otherwise a random song
 let loadedAt = 0, nextTimer = 0;
@@ -1997,7 +2017,7 @@ function applyLive(d){
   const at = d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : 0;
   if (at && Date.now() - at > 120000){ stopFollow(); return; }   // admin page closed: stop following
   liveDoc = d;
-  if (isAdmin()){ paintLive(d.title); return; }
+  if (isAdmin() && liveOn){ paintLive(d.title); return; }
   followLive(d);
 }
 
@@ -2016,9 +2036,7 @@ function followLive(d){
     liveFollowing = true;
     autoLive = false;
     if (d.yt) playYT(d.yt, d.title || '', 'Trực tiếp');
-    else loadPlayers().then(() => {
-      if (liveFollowing && liveKey === key) playUrl(d.url, d.title || '', 'Trực tiếp');
-    }).catch(() => {});
+    else playUrl(d.url, d.title || '', 'Trực tiếp');
     seekLiveWhenReady(target);
     setTimeout(wantPlay, 900);
     setTimeout(checkPlaying, 1700);
@@ -2116,9 +2134,8 @@ if (liveJoin){
     showJoin(false);
     touched = true;
     syncUnmute();
-    if (liveDoc) followLive(liveDoc);
-    wantPlay();
-    setTimeout(checkPlaying, 1200);
+    if (liveDoc){ liveKey = ''; followLive(liveDoc); }   // force a fresh load of the live track
+    setTimeout(checkPlaying, 1500);
   });
 }
 // any tap while following live music is a chance to start the blocked player
