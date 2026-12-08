@@ -135,6 +135,12 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .fly .n{color:#ffd05a;font-weight:800}
 @keyframes fly{from{transform:translate3d(0,0,0)}to{transform:translate3d(calc(-100vw - 100%),0,0)}}
 @keyframes flyfade{0%{opacity:0}10%{opacity:1}85%{opacity:1}100%{opacity:0}}
+/* lite: TVs and slow screens drop the costly motion (SVG sway, 3D spin, most petals, shadows) */
+html.lite .petal{animation:none}
+html.lite .fall i:nth-child(n+7){display:none}
+html.lite .fall i::before{animation:none;transform:rotate(35deg)}
+html.lite .fly{box-shadow:none;background:rgba(24,2,6,.94)}
+html.lite .fab{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(24,2,6,.9)}
 @media(prefers-reduced-motion:reduce){.fly{left:50%;transform:translateX(-50%);animation:flyfade 7s forwards}.fw{display:none}}
 /* in fullscreen, show only the countdown and let it fill the screen */
 html:fullscreen .hero{min-height:100svh}
@@ -247,6 +253,21 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
 
 <script>
 {
+// Low-power mode for TVs and slow / low-refresh screens: by device name, then by measured frame rate
+(() => {
+  const root = document.documentElement;
+  if (/SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|BRAVIA|HbbTV|Android TV|GoogleTV|AFT[A-Z]|CrKey|Roku|VIDAA|Hisense|TV Safari|; TV\b/i.test(navigator.userAgent)) root.classList.add('lite');
+  if (root.classList.contains('lite') || !window.requestAnimationFrame) return;
+  let frames = 0, t0 = 0;
+  const probe = t => {
+    if (document.hidden) { t0 = 0; frames = 0; return setTimeout(() => requestAnimationFrame(probe), 1000); }
+    if (!t0) t0 = t;
+    frames++;
+    if (t - t0 < 1500) return requestAnimationFrame(probe);
+    if (frames / ((t - t0) / 1000) < 45) root.classList.add('lite');
+  };
+  setTimeout(() => requestAnimationFrame(probe), 1200);
+})();
 const VN = 7 * 3600e3;
 // Mùng 1 Tết theo âm lịch Việt Nam
 const TET = [
@@ -788,11 +809,12 @@ function celebrate(w){
 
   if (!calm){
     // constant speed: long wishes take longer to cross
-    const speed = Math.max(140, window.innerWidth / 9);
+    // slower on TVs: fewer pixels per frame judders less at low refresh rates
+    const speed = isLite() ? Math.max(90, window.innerWidth / 16) : Math.max(140, window.innerWidth / 9);
     const dur = (window.innerWidth + el.offsetWidth) / speed;
     el.style.animationDuration = dur.toFixed(1) + 's';
     laneFree[li] = Date.now() + (el.offsetWidth + 80) / speed * 1000;
-    fireworks(5);
+    fireworks(isLite() ? 3 : 5);
   } else {
     laneFree[li] = Date.now() + 7000;
   }
@@ -804,7 +826,7 @@ const sparks = [];
 let raf = 0, cw = 0, ch = 0, dpr = 1;
 const COLORS = ['#ffd05a', '#ff9fb6', '#ffffff', '#ff5a6e', '#ffe9a8', '#f3b72e'];
 function sizeCanvas(){
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = isLite() ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   cw = window.innerWidth; ch = window.innerHeight;
   cv.width = cw * dpr; cv.height = ch * dpr;
 }
@@ -813,7 +835,7 @@ function burst(){
   const y = ch * (0.12 + Math.random() * 0.4);
   const c1 = COLORS[Math.floor(Math.random() * COLORS.length)];
   const c2 = COLORS[Math.floor(Math.random() * COLORS.length)];
-  const count = cw < 600 ? 50 : 80;
+  const count = isLite() ? 36 : cw < 600 ? 50 : 80;
   for (let i = 0; i < count; i++){
     const a = Math.PI * 2 * i / count + Math.random() * 0.2;
     const v = 2 + Math.random() * 4.5;
@@ -825,7 +847,12 @@ function fireworks(n){
   sizeCanvas();
   for (let i = 0; i < n; i++) setTimeout(burst, i * 380 + Math.random() * 200);
 }
-function step(){
+let lastT = 0;
+const isLite = () => document.documentElement.classList.contains('lite');
+// physics scaled by elapsed time, so a 30 Hz TV shows the same burst as a 60 Hz laptop
+function step(t){
+  const dt = lastT ? Math.min((t - lastT) / 16.67, 4) : 1;
+  lastT = t;
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, cw, ch);
@@ -834,18 +861,20 @@ function step(){
   for (let i = sparks.length - 1; i >= 0; i--){
     const p = sparks[i];
     p.px = p.x; p.py = p.y;
-    p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.05;
-    p.x += p.vx; p.y += p.vy;
-    p.life -= p.fade;
+    const drag = Math.pow(0.975, dt);
+    p.vx *= drag; p.vy = p.vy * drag + 0.05 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.life -= p.fade * dt;
     if (p.life <= 0){ sparks.splice(i, 1); continue; }
     g.globalAlpha = p.life;
     g.strokeStyle = p.c;
-    g.lineWidth = 2.2;
+    g.lineWidth = isLite() ? 3 : 2.2;
     g.beginPath(); g.moveTo(p.px, p.py); g.lineTo(p.x, p.y); g.stroke();
   }
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
   raf = sparks.length ? requestAnimationFrame(step) : 0;
+  if (!raf) lastT = 0;
   if (!raf) g.clearRect(0, 0, cw, ch);
 }
 window.addEventListener('resize', () => { if (raf) sizeCanvas(); });
