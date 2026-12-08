@@ -93,6 +93,9 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .say-fab.on{opacity:1;background:#ffd05a;color:#3a1208;border-color:#ffd05a}
 .toast{position:fixed;left:50%;bottom:72px;z-index:70;transform:translateX(-50%);max-width:min(440px,calc(100vw - 32px));padding:10px 16px;border-radius:12px;background:rgba(24,2,6,.94);border:1px solid rgba(255,208,90,.5);color:#fff;font-size:15px;line-height:1.4;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
 .toast.show{opacity:1}
+.unmute{position:fixed;left:max(14px,2vw);bottom:max(14px,2vw);z-index:60;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,208,90,.6);background:rgba(24,2,6,.9);color:#fff;font:inherit;font-size:14px;cursor:pointer}
+.unmute[hidden]{display:none}
+.unmute svg{width:18px;height:18px;color:#ffd05a;flex:none}
 .fs .i-exit{display:none}
 .fs.on .i-enter{display:none}
 .fs.on .i-exit{display:block}
@@ -147,9 +150,8 @@ html.lite .petal{animation:none}
 html.lite .fall i:nth-child(n+7){display:none}
 html.lite .fall i::before{animation:none;transform:rotate(35deg)}
 html.lite .fill{transition:none}
-/* smooth sliding on TVs: its own GPU layer, nothing else moving while a wish crosses */
+/* smooth sliding on TVs: the wish gets its own GPU layer */
 html.lite .fly{-webkit-backface-visibility:hidden;backface-visibility:hidden;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0)}
-html.lite.flying .fall i{animation-play-state:paused}
 html.lite .fly{box-shadow:none;background:rgba(24,2,6,.94)}
 html.lite .fab{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(24,2,6,.9)}
 @media(prefers-reduced-motion:reduce){.fly{left:50%;transform:translateX(-50%);animation:flyfade 7s forwards}.fw{display:none}}
@@ -235,6 +237,10 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
   <svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
 </button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<button class="unmute" id="unmute" type="button" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+  <span>Bấm vào màn hình để nghe đọc lời chúc</span>
+</button>
 
 <button class="fab wish-fab" id="wishBtn" type="button" aria-expanded="false" aria-controls="wish" title="Lời chúc" aria-label="Mở lời chúc">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/></svg>
@@ -810,7 +816,6 @@ cv.setAttribute('aria-hidden', 'true');
 document.body.append(cv, layer);
 
 const LANES = [0.14, 0.26, 0.38, 0.5, 0.62];
-let flying = 0;
 const laneFree = LANES.map(() => 0);
 
 function celebrate(w){
@@ -842,7 +847,7 @@ function celebrate(w){
   layer.append(el);
 
   if (!calm && isLite()){
-    // TV: fireworks first, then the wish slides on its own (nothing else animating), slowly
+    // TV: fireworks first, then the wish slides, slowly
     const speed = Math.max(80, window.innerWidth / 18);
     const dur = (window.innerWidth + el.offsetWidth) / speed;
     const wait = 1.6;
@@ -850,9 +855,6 @@ function celebrate(w){
     el.style.animationDelay = wait + 's';
     laneFree[li] = Date.now() + (wait + (el.offsetWidth + 80) / speed) * 1000;
     fireworks(2);
-    flying++;
-    document.documentElement.classList.add('flying');
-    setTimeout(() => { if (--flying <= 0){ flying = 0; document.documentElement.classList.remove('flying'); } }, (wait + dur) * 1000);
   } else if (!calm){
     // constant speed: long wishes take longer to cross
     // slower on TVs: fewer pixels per frame judders less at low refresh rates
@@ -929,8 +931,12 @@ window.addEventListener('resize', () => { if (raf) sizeCanvas(); });
 // ---- read new wishes aloud with the device's own voice (Web Speech API) ----
 const synth = window.speechSynthesis;
 const sayBtn = $('sayBtn'), toastEl = $('toast');
-let sayOn = false, viVoice = null, toastTimer = 0, warnedBlocked = false;
-try { sayOn = localStorage.getItem('tetSay') === '1'; } catch (e) {}
+// on by default on every device; off only if this device turned it off
+let sayOn = true, viVoice = null, toastTimer = 0, warnedBlocked = false;
+try { sayOn = localStorage.getItem('tetSay') !== '0'; } catch (e) {}
+const unmuteEl = $('unmute');
+// browsers only allow speech after the viewer has touched the page once
+let touched = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 // emoji would be read out by name; built at runtime so old TV browsers don't choke on the regex
 let emojiRe = null;
 try { emojiRe = new RegExp('[\\p{Extended_Pictographic}\\uFE0F\\u200D]', 'gu'); } catch (e) {}
@@ -954,9 +960,10 @@ function say(text){
   u.rate = 0.95;
   u.onerror = e => {
     // browsers refuse to speak until the viewer has touched the page once
-    if (e && e.error === 'not-allowed' && !warnedBlocked){
-      warnedBlocked = true;
-      toast('Bấm vào trang một lần để nghe đọc lời chúc.');
+    if (e && e.error === 'not-allowed'){
+      touched = false;
+      syncUnmute();
+      if (!warnedBlocked){ warnedBlocked = true; toast('Bấm vào màn hình một lần để nghe đọc lời chúc.'); }
     }
   };
   synth.speak(u);
@@ -967,6 +974,21 @@ function sayWish(w){
   text = text.replace(/\s+/g, ' ').trim();
   if (text) say(`${w.name || 'Một người'} chúc: ${text}`);
 }
+function syncUnmute(){
+  unmuteEl.hidden = !(synth && sayOn && !touched);
+}
+// first touch / click / remote key anywhere: unlock speech (iOS needs a speak() inside the gesture)
+function unlock(){
+  if (touched) return;
+  touched = true;
+  syncUnmute();
+  if (synth && sayOn){
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    synth.speak(u);
+  }
+}
+['pointerdown', 'touchstart', 'keydown', 'click'].forEach(ev => document.addEventListener(ev, unlock, true));
 function syncSay(){
   sayBtn.classList.toggle('on', sayOn);
   sayBtn.setAttribute('aria-pressed', String(sayOn));
@@ -979,10 +1001,13 @@ if (synth && window.SpeechSynthesisUtterance){
   if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice);
   else synth.onvoiceschanged = pickVoice;
   syncSay();
+  syncUnmute();
+  unmuteEl.addEventListener('click', () => toast('Đã bật tiếng: lời chúc mới sẽ được đọc to.'));
   sayBtn.addEventListener('click', () => {
     sayOn = !sayOn;
     try { localStorage.setItem('tetSay', sayOn ? '1' : '0'); } catch (e) {}
     syncSay();
+    syncUnmute();
     synth.cancel();
     if (sayOn){
       pickVoice();
