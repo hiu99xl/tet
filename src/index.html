@@ -609,7 +609,6 @@ const CFG = {
   appId: "1:615560588704:web:20d9f27b9a02b1bf3288c5"
 };
 
-let fetchAudio = null; // set in boot(): waits for a wish's server-made MP3
 const configured = CFG.projectId && !/^YOUR_/.test(CFG.projectId);
 const $ = id => document.getElementById(id);
 const log = $('wishLog'), authBox = $('wishAuth'), userBox = $('wishUser');
@@ -653,14 +652,6 @@ async function boot(){
   const app = appM.initializeApp(CFG);
   const auth = authM.getAuth(app);
   const db = dbM.getFirestore(app);
-  fetchAudio = id => new Promise(resolve => {
-    let done = false, unsub = () => {};
-    const finish = v => { if (done) return; done = true; clearTimeout(timer); unsub(); resolve(v); };
-    const timer = setTimeout(() => finish(null), 15000);
-    unsub = dbM.onSnapshot(dbM.doc(db, 'wishAudio', id),
-      snap => { if (snap.exists()) finish(snap.data().mp3 || null); },
-      () => finish(null));
-  });
 
   // Google refuses sign-in inside in-app browsers (Zalo, Facebook, Messenger…),
   // so tell people to open the page in a real browser instead.
@@ -754,7 +745,7 @@ async function boot(){
     snap.docChanges().forEach(c => {
       if (c.type !== 'added' || seen.has(c.doc.id)) return;
       seen.add(c.doc.id);
-      if (!firstSnap){ const w = c.doc.data(); w.id = c.doc.id; fresh.push(w); }
+      if (!firstSnap) fresh.push(c.doc.data());
     });
     firstSnap = false;
     fresh.forEach((w, i) => setTimeout(() => celebrate(w), i * 1500));
@@ -937,24 +928,18 @@ function step(t){
 }
 window.addEventListener('resize', () => { if (raf) sizeCanvas(); });
 
-// ---- read new wishes aloud ----
-// Preferred: an MP3 made on the server (Cloud Function + Google Text-to-Speech), so every device
-// can play it, Samsung TVs included. Fallback: the device's own voice (Web Speech API).
-const synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
-const sayBtn = $('sayBtn'), toastEl = $('toast'), unmuteEl = $('unmute');
+// ---- read new wishes aloud with the device's own voice (Web Speech API) ----
+const synth = window.speechSynthesis;
+const sayBtn = $('sayBtn'), toastEl = $('toast');
 // on by default on every device; off only if this device turned it off
 let sayOn = true, viVoice = null, toastTimer = 0, warnedBlocked = false;
 try { sayOn = localStorage.getItem('tetSay') !== '0'; } catch (e) {}
-// browsers only allow sound after the viewer has touched the page once
+const unmuteEl = $('unmute');
+// browsers only allow speech after the viewer has touched the page once
 let touched = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 // emoji would be read out by name; built at runtime so old TV browsers don't choke on the regex
 let emojiRe = null;
 try { emojiRe = new RegExp('[\\p{Extended_Pictographic}\\uFE0F\\u200D]', 'gu'); } catch (e) {}
-const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-const player = new Audio();
-player.preload = 'auto';
-const queue = [];
-let playing = false;
 
 function toast(text){
   toastEl.textContent = text;
@@ -962,73 +947,42 @@ function toast(text){
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3500);
 }
-function blocked(){
-  touched = false;
-  syncUnmute();
-  if (!warnedBlocked){ warnedBlocked = true; toast('Bấm vào màn hình một lần để nghe đọc lời chúc.'); }
-}
 function pickVoice(){
   if (!synth) return;
   const vs = synth.getVoices() || [];
   viVoice = vs.filter(v => /^vi/i.test(v.lang)).sort((a, b) => (b.localService === false) - (a.localService === false))[0] || null;
 }
-function speakLocal(text){
-  if (!synth || !text) return false;
+function say(text){
+  if (!synth || !sayOn || !text) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'vi-VN';
   if (viVoice) u.voice = viVoice;
   u.rate = 0.95;
-  u.onerror = e => { if (e && e.error === 'not-allowed') blocked(); };
+  u.onerror = e => {
+    // browsers refuse to speak until the viewer has touched the page once
+    if (e && e.error === 'not-allowed'){
+      touched = false;
+      syncUnmute();
+      if (!warnedBlocked){ warnedBlocked = true; toast('Bấm vào màn hình một lần để nghe đọc lời chúc.'); }
+    }
+  };
   synth.speak(u);
-  return true;
 }
-function mp3Url(b64){
-  const bin = atob(b64), bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
-}
-// MP3s play one after another
-function playNext(){
-  if (playing || !queue.length) return;
-  playing = true;
-  const url = queue.shift();
-  const done = () => { playing = false; URL.revokeObjectURL(url); playNext(); };
-  player.onended = done;
-  player.onerror = done;
-  player.src = url;
-  const p = player.play();
-  if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') blocked(); done(); });
-}
-function cleanText(w){
+function sayWish(w){
   let text = String(w.text || '');
   if (emojiRe) text = text.replace(emojiRe, ' ');
-  return text.replace(/\s+/g, ' ').trim();
-}
-async function sayWish(w){
-  if (!sayOn) return;
-  const text = cleanText(w);
-  if (!text) return;
-  const b64 = w.id && fetchAudio ? await fetchAudio(w.id) : null;
-  if (!sayOn) return;
-  if (b64){ queue.push(mp3Url(b64)); playNext(); return; }
-  // no server MP3 (function not set up, or too slow): use the device's voice if it has one
-  speakLocal(`${w.name || 'Một người'} chúc: ${text}`);
+  text = text.replace(/\s+/g, ' ').trim();
+  if (text) say(`${w.name || 'Một người'} chúc: ${text}`);
 }
 function syncUnmute(){
-  unmuteEl.hidden = !(sayOn && !touched);
+  unmuteEl.hidden = !(synth && sayOn && !touched);
 }
-// first touch / click / remote key anywhere unlocks sound (iOS and TVs need a play() inside the gesture)
+// first touch / click / remote key anywhere: unlock speech (iOS needs a speak() inside the gesture)
 function unlock(){
   if (touched) return;
   touched = true;
   syncUnmute();
-  if (!sayOn) return;
-  if (!playing){
-    player.src = SILENT;
-    const p = player.play();
-    if (p && p.catch) p.catch(() => {});
-  }
-  if (synth){
+  if (synth && sayOn){
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
     synth.speak(u);
@@ -1041,29 +995,31 @@ function syncSay(){
   sayBtn.setAttribute('aria-label', sayOn ? 'Tắt đọc lời chúc' : 'Bật đọc lời chúc');
   sayBtn.title = sayOn ? 'Đang đọc lời chúc (bấm để tắt)' : 'Đọc lời chúc';
 }
-sayBtn.hidden = false;
-if (synth){
+if (synth && window.SpeechSynthesisUtterance){
+  sayBtn.hidden = false;
   pickVoice();
   if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice);
   else synth.onvoiceschanged = pickVoice;
-}
-syncSay();
-syncUnmute();
-unmuteEl.addEventListener('click', () => toast('Đã bật tiếng: lời chúc mới sẽ được đọc to.'));
-sayBtn.addEventListener('click', () => {
-  sayOn = !sayOn;
-  try { localStorage.setItem('tetSay', sayOn ? '1' : '0'); } catch (e) {}
   syncSay();
   syncUnmute();
-  if (synth) synth.cancel();
-  if (sayOn){
-    toast('Đã bật: lời chúc mới sẽ được đọc to.');
-  } else {
-    queue.length = 0;
-    player.pause();
-    toast('Đã tắt đọc lời chúc.');
-  }
-});
+  unmuteEl.addEventListener('click', () => toast('Đã bật tiếng: lời chúc mới sẽ được đọc to.'));
+  sayBtn.addEventListener('click', () => {
+    sayOn = !sayOn;
+    try { localStorage.setItem('tetSay', sayOn ? '1' : '0'); } catch (e) {}
+    syncSay();
+    syncUnmute();
+    synth.cancel();
+    if (sayOn){
+      pickVoice();
+      say('Đã bật đọc lời chúc');
+      toast(viVoice
+        ? 'Đã bật: lời chúc mới sẽ được đọc to.'
+        : 'Đã bật, nhưng máy này chưa có giọng tiếng Việt nên có thể đọc sai giọng.');
+    } else {
+      toast('Đã tắt đọc lời chúc.');
+    }
+  });
+}
 </script>
 </body>
 </html>
