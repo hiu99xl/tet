@@ -620,7 +620,7 @@ async function fptAudio(text){
   try {
     const r = await fetch('https://api.fpt.ai/hmi/tts/v5', {
       method: 'POST',
-      headers: { 'api-key': FPT.key, voice: FPT.voice, speed: '' },
+      headers: { api_key: FPT.key, voice: FPT.voice, speed: '0' }, // header name per docs.fpt.ai: api_key
       body: text,
       signal: ctl ? ctl.signal : undefined
     });
