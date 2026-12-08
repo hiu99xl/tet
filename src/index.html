@@ -2043,7 +2043,9 @@ function followLive(d){
     return;
   }
   const target = Math.max(0, +d.pos || 0);
-  if (key !== liveKey){
+  const onLive = d.yt ? cur === -3 : cur === -2;
+  // switch when the track changed, or when something local took the player back
+  if (key !== liveKey || !onLive){
     liveKey = key;
     liveFollowing = true;
     autoLive = false;
