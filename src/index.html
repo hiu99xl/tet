@@ -126,6 +126,16 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 @keyframes wishIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.wish,.msg{animation:none}}
+/* new wishes fly across the screen with fireworks, for everyone watching */
+.fw{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:54}
+.fly-layer{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:55;overflow:hidden}
+.fly{position:absolute;left:100%;display:flex;align-items:center;gap:12px;max-width:none;padding:10px 22px 10px 10px;border-radius:999px;background:rgba(24,2,6,.8);border:1px solid rgba(255,208,90,.6);color:#fff;font-size:22px;font-size:clamp(18px,2.4vw,32px);line-height:1.2;font-weight:700;white-space:nowrap;box-shadow:0 8px 28px rgba(0,0,0,.4);will-change:transform;animation:fly 14s linear forwards}
+.fly img,.fly .ini{width:1.7em;height:1.7em;border-radius:50%;flex:none}
+.fly .ini{display:flex;align-items:center;justify-content:center;background:#ffd05a;color:#3a1208;font-weight:900;font-size:.8em}
+.fly .n{color:#ffd05a;font-weight:800}
+@keyframes fly{from{transform:translate3d(0,0,0)}to{transform:translate3d(calc(-100vw - 100%),0,0)}}
+@keyframes flyfade{0%{opacity:0}10%{opacity:1}85%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.fly{left:50%;transform:translateX(-50%);animation:flyfade 7s forwards}.fw{display:none}}
 /* in fullscreen, show only the countdown and let it fill the screen */
 html:fullscreen .hero{min-height:100svh}
 html:fullscreen .hero .wrap{padding-bottom:64px}
@@ -666,10 +676,21 @@ async function boot(){
     dbM.limit(50)
   );
 
+  let firstSnap = true;
+  const seen = new Set();
   dbM.onSnapshot(q, snap => {
     const rows = [];
     snap.forEach(d => rows.push(d.data()));
     render(rows.reverse(), auth.currentUser);
+    // wishes already there when the page opened are not celebrated; new ones are
+    const fresh = [];
+    snap.docChanges().forEach(c => {
+      if (c.type !== 'added' || seen.has(c.doc.id)) return;
+      seen.add(c.doc.id);
+      if (!firstSnap) fresh.push(c.doc.data());
+    });
+    firstSnap = false;
+    fresh.forEach((w, i) => setTimeout(() => celebrate(w), i * 1500));
   }, err => setNote('Không tải được lời chúc: ' + err.code));
 
   function render(rows, me){
@@ -724,6 +745,110 @@ async function boot(){
     log.append(m);
   }
 }
+
+// ---- a new wish flies across the screen, with fireworks ----
+const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const layer = document.createElement('div');
+layer.className = 'fly-layer';
+layer.setAttribute('aria-hidden', 'true');
+const cv = document.createElement('canvas');
+cv.className = 'fw';
+cv.setAttribute('aria-hidden', 'true');
+document.body.append(cv, layer);
+
+const LANES = [0.14, 0.26, 0.38, 0.5, 0.62];
+const laneFree = LANES.map(() => 0);
+
+function celebrate(w){
+  if (document.hidden) return;
+  const el = document.createElement('div');
+  el.className = 'fly';
+  if (w.photo){
+    const im = document.createElement('img');
+    im.src = w.photo; im.alt = ''; im.referrerPolicy = 'no-referrer';
+    el.append(im);
+  } else {
+    const ini = document.createElement('span');
+    ini.className = 'ini';
+    ini.textContent = (w.name || '?').trim().charAt(0).toUpperCase();
+    el.append(ini);
+  }
+  const n = document.createElement('span');
+  n.className = 'n';
+  n.textContent = (w.name || 'Ẩn danh') + ':';
+  const t = document.createElement('span');
+  t.textContent = w.text || '';
+  el.append(n, t);
+
+  // the lane that has been free longest
+  let li = 0;
+  for (let i = 1; i < LANES.length; i++) if (laneFree[i] < laneFree[li]) li = i;
+  el.style.top = (LANES[li] * 100) + '%';
+  layer.append(el);
+
+  if (!calm){
+    // constant speed: long wishes take longer to cross
+    const speed = Math.max(140, window.innerWidth / 9);
+    const dur = (window.innerWidth + el.offsetWidth) / speed;
+    el.style.animationDuration = dur.toFixed(1) + 's';
+    laneFree[li] = Date.now() + (el.offsetWidth + 80) / speed * 1000;
+    fireworks(5);
+  } else {
+    laneFree[li] = Date.now() + 7000;
+  }
+  el.addEventListener('animationend', () => el.remove());
+  setTimeout(() => el.remove(), 60000);
+}
+
+const sparks = [];
+let raf = 0, cw = 0, ch = 0, dpr = 1;
+const COLORS = ['#ffd05a', '#ff9fb6', '#ffffff', '#ff5a6e', '#ffe9a8', '#f3b72e'];
+function sizeCanvas(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cw = window.innerWidth; ch = window.innerHeight;
+  cv.width = cw * dpr; cv.height = ch * dpr;
+}
+function burst(){
+  const x = cw * (0.15 + Math.random() * 0.7);
+  const y = ch * (0.12 + Math.random() * 0.4);
+  const c1 = COLORS[Math.floor(Math.random() * COLORS.length)];
+  const c2 = COLORS[Math.floor(Math.random() * COLORS.length)];
+  const count = cw < 600 ? 50 : 80;
+  for (let i = 0; i < count; i++){
+    const a = Math.PI * 2 * i / count + Math.random() * 0.2;
+    const v = 2 + Math.random() * 4.5;
+    sparks.push({ x, y, px: x, py: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, fade: 0.008 + Math.random() * 0.012, c: i % 2 ? c1 : c2 });
+  }
+  if (!raf) raf = requestAnimationFrame(step);
+}
+function fireworks(n){
+  sizeCanvas();
+  for (let i = 0; i < n; i++) setTimeout(burst, i * 380 + Math.random() * 200);
+}
+function step(){
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, cw, ch);
+  g.globalCompositeOperation = 'lighter';
+  g.lineCap = 'round';
+  for (let i = sparks.length - 1; i >= 0; i--){
+    const p = sparks[i];
+    p.px = p.x; p.py = p.y;
+    p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.05;
+    p.x += p.vx; p.y += p.vy;
+    p.life -= p.fade;
+    if (p.life <= 0){ sparks.splice(i, 1); continue; }
+    g.globalAlpha = p.life;
+    g.strokeStyle = p.c;
+    g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(p.px, p.py); g.lineTo(p.x, p.y); g.stroke();
+  }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
+  raf = sparks.length ? requestAnimationFrame(step) : 0;
+  if (!raf) g.clearRect(0, 0, cw, ch);
+}
+window.addEventListener('resize', () => { if (raf) sizeCanvas(); });
 </script>
 </body>
 </html>
