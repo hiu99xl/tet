@@ -137,11 +137,12 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 @keyframes flyfade{0%{opacity:0}10%{opacity:1}85%{opacity:1}100%{opacity:0}}
 /* lite: TVs and slow screens drop the costly motion (SVG sway, 3D spin, most petals, shadows) */
 html.lite .petal{animation:none}
-html.lite .fall{display:none}
-html.lite .num{text-shadow:none}
+html.lite .fall i:nth-child(n+7){display:none}
+html.lite .fall i::before{animation:none;transform:rotate(35deg)}
 html.lite .fill{transition:none}
-html.lite .pattern{display:none}
-html.lite .fly{left:50%;top:auto!important;bottom:22%;transform:translateX(-50%);white-space:normal;max-width:86vw;text-align:left;animation:flyfade 8s linear forwards}
+/* smooth sliding on TVs: its own GPU layer, nothing else moving while a wish crosses */
+html.lite .fly{-webkit-backface-visibility:hidden;backface-visibility:hidden;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0)}
+html.lite.flying .fall i{animation-play-state:paused}
 html.lite .fly{box-shadow:none;background:rgba(24,2,6,.94)}
 html.lite .fab{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(24,2,6,.9)}
 @media(prefers-reduced-motion:reduce){.fly{left:50%;transform:translateX(-50%);animation:flyfade 7s forwards}.fw{display:none}}
@@ -796,6 +797,7 @@ cv.setAttribute('aria-hidden', 'true');
 document.body.append(cv, layer);
 
 const LANES = [0.14, 0.26, 0.38, 0.5, 0.62];
+let flying = 0;
 const laneFree = LANES.map(() => 0);
 
 function celebrate(w){
@@ -825,18 +827,26 @@ function celebrate(w){
   el.style.top = (LANES[li] * 100) + '%';
   layer.append(el);
 
-  if (isLite()){
-    // TV: the wish fades in the centre (no sliding), one at a time, small fireworks
-    [].slice.call(layer.children).forEach(c => { if (c !== el) c.remove(); });
+  if (!calm && isLite()){
+    // TV: fireworks first, then the wish slides on its own (nothing else animating), slowly
+    const speed = Math.max(80, window.innerWidth / 18);
+    const dur = (window.innerWidth + el.offsetWidth) / speed;
+    const wait = 1.6;
+    el.style.animationDuration = dur.toFixed(1) + 's';
+    el.style.animationDelay = wait + 's';
+    laneFree[li] = Date.now() + (wait + (el.offsetWidth + 80) / speed) * 1000;
     fireworks(2);
+    flying++;
+    document.documentElement.classList.add('flying');
+    setTimeout(() => { if (--flying <= 0){ flying = 0; document.documentElement.classList.remove('flying'); } }, (wait + dur) * 1000);
   } else if (!calm){
     // constant speed: long wishes take longer to cross
     // slower on TVs: fewer pixels per frame judders less at low refresh rates
-    const speed = isLite() ? Math.max(90, window.innerWidth / 16) : Math.max(140, window.innerWidth / 9);
+    const speed = Math.max(140, window.innerWidth / 9);
     const dur = (window.innerWidth + el.offsetWidth) / speed;
     el.style.animationDuration = dur.toFixed(1) + 's';
     laneFree[li] = Date.now() + (el.offsetWidth + 80) / speed * 1000;
-    fireworks(isLite() ? 3 : 5);
+    fireworks(5);
   } else {
     laneFree[li] = Date.now() + 7000;
   }
