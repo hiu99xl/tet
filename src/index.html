@@ -1649,7 +1649,8 @@ function next(){
     nextTimer = setTimeout(() => { if (musicOn) next(); }, 400);
     return;
   }
-  if (!liveOn && !liveFollowing){
+  // screens following the live stream must not pick their own songs; the source still plays the queue
+  if (!liveFollowing){
     for (const o of orders){
       if (doneOrders.has(o.id)) continue;
       const yid = ytId(o.url);
@@ -1733,10 +1734,10 @@ function gotOrders(rows, added){
   orders = rows;
   // someone ordered: every open screen starts the music (unless its viewer turned it off by hand);
   // a screen nobody has touched yet waits for the first touch, as browsers require
-  if (added.length && !musicOn && !musicStopped && !liveFollowing && !liveOn){
+  if (added.length && !musicOn && !musicStopped && !liveFollowing){
     if (touched || (navigator.userActivation && navigator.userActivation.hasBeenActive)) setMusic(true);
     else autoMusic = true;
-  } else if (added.length && musicOn && !nowBy && cur !== -1 && !liveOn && !liveFollowing){
+  } else if (added.length && musicOn && !nowBy && cur !== -1 && !liveFollowing){
     next();                                 // play the order now, cutting the random song short
   }
   const me = songApi && songApi.me();
