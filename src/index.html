@@ -779,7 +779,7 @@ async function boot(){
       });
       // the wish shows at once; its voice is made here, once, and shared (TVs can't speak by themselves)
       if (FPT.key){
-        fptSpeech(`${name} chúc: ${cleanText({ text: text.slice(0, 200) })}`).then(mp3 => {
+        fptSpeech(`${name}: ${cleanText({ text: text.slice(0, 200) })}`).then(mp3 => {
           if (!mp3) return;
           const audioRef = dbM.doc(db, 'wishAudio', ref.id);
           return dbM.setDoc(audioRef, { mp3, uid: user.uid, createdAt: dbM.serverTimestamp() }).then(() => {
@@ -1071,7 +1071,7 @@ async function sayWish(w){
   if (!sayOn) return;
   if (b64){ queue.push(mp3Url(b64)); playNext(); return; }
   // no MP3 (FPT unavailable): the device's own voice, if it has one
-  speakLocal(`${w.name || 'Một người'} chúc: ${text}`);
+  speakLocal(`${w.name || 'Một người'}: ${text}`);
 }
 function syncUnmute(){
   unmuteEl.hidden = !(sayOn && !touched);
