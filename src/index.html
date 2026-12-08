@@ -180,6 +180,14 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .song .by{flex:none;max-width:38%;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .song .go{flex:none;font-size:12px;font-weight:800;color:#3a1208;background:#ffd05a;padding:3px 10px;border-radius:999px}
 .song.q{cursor:default}
+.q-row{cursor:default}
+.q-row .grip{flex:none;color:var(--muted);cursor:grab;touch-action:none;font-size:14px;letter-spacing:-2px;padding:0 2px}
+.q-row.dragging{opacity:.45}
+.qa{display:flex;gap:4px;flex:none;margin-left:auto}
+.qbtn{width:26px;height:26px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--ink);font:inherit;font-size:11px;line-height:1;cursor:pointer}
+.qbtn:hover{border-color:var(--gold2)}
+.qbtn:disabled{opacity:.3;cursor:default}
+.qbtn.del{color:var(--muted)}
 .song.q .go{background:transparent;color:var(--muted);border:1px solid var(--line);cursor:pointer}
 .song-note{font-size:12px;color:var(--muted);line-height:1.4}
 .song-sc{color:#ffd05a;font-size:13px;font-weight:700}
@@ -1001,8 +1009,15 @@ async function boot(){
     order: (url, title) => {
       const user = auth.currentUser;
       return dbM.addDoc(dbM.collection(db, 'songQueue'), {
-        url, title: title.slice(0, 200), name: identity(user).name, uid: user.uid, createdAt: dbM.serverTimestamp()
+        url, title: title.slice(0, 200), name: identity(user).name, uid: user.uid,
+        order: Date.now(), createdAt: dbM.serverTimestamp()
       });
+    },
+    // any signed-in listener may drag the queue into a new play order
+    reorder: ids => {
+      const batch = dbM.writeBatch(db);
+      ids.forEach((id, i) => batch.update(dbM.doc(db, 'songQueue', id), { order: i }));
+      return batch.commit();
     },
     cancel: id => dbM.deleteDoc(dbM.doc(db, 'songQueue', id))
   };
@@ -1015,6 +1030,10 @@ async function boot(){
   ), snap => {
     const rows = [];
     snap.forEach(d => { const r = d.data(); r.id = d.id; rows.push(r); });
+    rows.sort((a, b) => {
+      const at = x => typeof x.order === 'number' ? x.order : (x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : 0);
+      return at(a) - at(b);
+    });
     const added = firstOrders ? [] : snap.docChanges().filter(c => c.type === 'added').map(c => c.doc.data());
     firstOrders = false;
     gotOrders(rows, added);
@@ -1812,6 +1831,68 @@ function songRow(title, sub, act, onClick, queued){
   if (onClick) b.addEventListener('click', onClick); else b.disabled = true;
   return b;
 }
+// a queued song: drag (mouse / touch) or ▲▼ to change the play order for everyone
+function queueRow(o, i, n, mine){
+  const row = el('div', 'song q q-row');
+  row.dataset.id = o.id;
+  const grip = el('span', 'grip', '⠿');
+  grip.setAttribute('aria-hidden', 'true');
+  const up = el('button', 'qbtn', '▲');
+  up.type = 'button'; up.disabled = i === 0; up.setAttribute('aria-label', 'Phát sớm hơn');
+  up.addEventListener('click', () => moveOrder(o.id, -1));
+  const dn = el('button', 'qbtn', '▼');
+  dn.type = 'button'; dn.disabled = i === n - 1; dn.setAttribute('aria-label', 'Phát muộn hơn');
+  dn.addEventListener('click', () => moveOrder(o.id, 1));
+  const acts = el('span', 'qa');
+  acts.append(up, dn);
+  if (mine){
+    const del = el('button', 'qbtn del', '✕');
+    del.type = 'button'; del.setAttribute('aria-label', 'Huỷ bài này');
+    del.addEventListener('click', () => songApi.cancel(o.id).catch(() => toast('Không huỷ được.')));
+    acts.append(del);
+  }
+  row.append(grip, el('span', 'n', o.title), el('span', 'by', o.name || 'Ẩn danh'), acts);
+  attachQueueDrag(row, grip);
+  return row;
+}
+function queueIds(){
+  return [...songLog.querySelectorAll('.q-row')].map(x => x.dataset.id).filter(Boolean);
+}
+function moveOrder(id, dir){
+  const ids = queueIds();
+  const i = ids.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  if (!songApi || !songApi.me()) return toast('Đăng nhập Google ở mục Lời chúc để đổi thứ tự.');
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  songApi.reorder(ids).catch(() => toast('Không đổi được thứ tự.'));
+}
+function attachQueueDrag(row, grip){
+  grip.addEventListener('pointerdown', e => {
+    if (e.button && e.button !== 0) return;
+    e.preventDefault();
+    row.classList.add('dragging');
+    grip.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const t = document.elementFromPoint(ev.clientX, ev.clientY);
+      const over = t && t.closest ? t.closest('.q-row') : null;
+      if (!over || over === row) return;
+      const box = over.getBoundingClientRect();
+      over.parentNode.insertBefore(row, ev.clientY > box.top + box.height / 2 ? over.nextSibling : over);
+    };
+    const done = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', done);
+      grip.removeEventListener('pointercancel', done);
+      try { grip.releasePointerCapture(e.pointerId); } catch (err) {}
+      row.classList.remove('dragging');
+      if (!songApi || !songApi.me()) return toast('Đăng nhập Google ở mục Lời chúc để đổi thứ tự.');
+      songApi.reorder(queueIds()).catch(() => toast('Không đổi được thứ tự.'));
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', done);
+    grip.addEventListener('pointercancel', done);
+  });
+}
 function searchLink(q){
   const out = [];
   if (YT_KEY){
@@ -1859,9 +1940,9 @@ function drawSongs(){
   const wait = orders.filter(o => !doneOrders.has(o.id));
   if (wait.length){
     songLog.append(el('div', 'song-sec', `Hàng chờ (${wait.length})`));
-    wait.forEach(o => {
+    wait.forEach((o, i) => {
       const mine = me && o.uid === me.uid;
-      songLog.append(songRow(o.title, o.name || 'Ẩn danh', mine ? 'Huỷ' : '', mine ? () => songApi.cancel(o.id).catch(() => toast('Không huỷ được.')) : null, true));
+      songLog.append(queueRow(o, i, wait.length, mine));
     });
   }
   fillResults(songLog, songFind.value, 500);
