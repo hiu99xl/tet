@@ -1591,6 +1591,7 @@ function loadYT(){
 }
 function playYT(id, title, by){
   const my = ++guard;
+  ytStall = 0; ytAutoUnmute = false;
   pauseAll(Y);
   cur = -3; curTrack = -1;
   setNow(title, by);
@@ -2264,19 +2265,31 @@ function showJoin(on, muted){
   // on a TV the remote can reach it straight away
   if (!was && isLite()) try { liveJoin.focus({ preventScroll: true }); } catch (e) { liveJoin.focus(); }
 }
-let ytForcedMute = false;
+// ytStall: checks in a row that found YouTube stopped; ytAutoUnmute: one try per track to undo our own mute
+let ytForcedMute = false, ytStall = 0, ytAutoUnmute = false;
 function checkPlaying(){
   if (ducked) return;                        // the music is held for a wish, not blocked
   if (!liveFollowing || (liveDoc && !liveDoc.playing)){ showJoin(false); return; }
   const p = curPlayer();
   if (!p || !p.ready) return;
   if (p === Y){
-    const on = Y.p && Y.p.getPlayerState && Y.p.getPlayerState() === 1;
-    if (!on && Y.p && Y.p.mute && liveDoc && liveDoc.playing){
-      // sound blocked: browsers still allow muted playback, so the screen stays in step; one tap unmutes
-      Y.p.mute(); ytForcedMute = true; Y.p.playVideo();
+    if (!Y.p || !Y.p.getPlayerState) return;
+    const st = Y.p.getPlayerState();
+    if (st === 1){
+      ytStall = 0;
+      // playing: if this screen may have sound (it was tapped once), take back a mute we put on
+      if (activated() && !ytAutoUnmute && (ytForcedMute || (Y.p.isMuted && Y.p.isMuted()))){
+        ytAutoUnmute = true; ytForcedMute = true; unmuteForced();
+      }
+      showJoin(ytForcedMute, true);
+      return;
     }
-    showJoin(!on || ytForcedMute, ytForcedMute);
+    if (st === 3){ showJoin(false); return; }                 // buffering: not blocked, just loading
+    Y.p.playVideo();
+    // stopped twice in a row: sound is blocked. Muted playback is still allowed, so the screen stays in step
+    if (++ytStall < 2){ showJoin(false); return; }
+    if (Y.p.mute){ Y.p.mute(); ytForcedMute = true; Y.p.playVideo(); }
+    showJoin(true, true);
   } else {
     // the widget can report "playing" while the browser has blocked it: check the position really moves
     p.w.getPosition(a => setTimeout(() => {
@@ -2287,7 +2300,8 @@ function checkPlaying(){
   }
 }
 function unmuteForced(){
-  if (ytForcedMute && Y.p && Y.p.unMute){ Y.p.unMute(); Y.p.setVolume(ducked ? DUCK_VOL : MUSIC_VOL); ytForcedMute = false; }
+  const muted = ytForcedMute || (cur === -3 && Y.p && Y.p.isMuted && Y.p.isMuted());   // YouTube may remember a mute
+  if (muted && Y.p && Y.p.unMute){ Y.p.unMute(); Y.p.setVolume(ducked ? DUCK_VOL : MUSIC_VOL); ytForcedMute = false; }
 }
 // while following: keep nudging the player (TV browsers pause it on their own), keep the screen awake
 let liveWatch = 0, wakeLock = null;
@@ -2303,7 +2317,10 @@ function ensurePlaying(){
     liveKey = '';
     followLive(liveDoc);
   };
-  if (p === Y) stuck(!(Y.p && Y.p.getPlayerState && Y.p.getPlayerState() === 1) && !ytForcedMute);
+  if (p === Y){
+    const st = Y.p && Y.p.getPlayerState ? Y.p.getPlayerState() : -1;
+    stuck(st !== 1 && st !== 3 && !ytForcedMute);            // 3 = buffering: still on its way
+  }
   else p.w.isPaused(stuck);
 }
 function startWatch(){
