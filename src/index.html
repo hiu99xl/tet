@@ -96,6 +96,14 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .live-state{margin:0;font-size:14px;line-height:1.45;color:var(--muted);min-height:1.45em}
 .live-state b{color:var(--ink)}
 .live-toggle{padding:11px 14px;border:1px solid var(--red);border-radius:10px;background:var(--red);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.live-ctl{display:flex;flex-direction:column;gap:10px;padding:10px 0 2px}
+.live-ctl[hidden]{display:none}
+.live-bar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.live-bar input{flex:1;min-width:0;accent-color:#ffd05a;height:24px}
+.live-btns{display:flex;justify-content:center;align-items:center;gap:10px}
+.live-btns button{min-width:52px;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.live-btns button:hover{border-color:#ffd05a}
+.live-btns .big{width:56px;height:56px;min-width:56px;border-radius:50%;background:#ffd05a;border-color:#ffd05a;color:#3a1208;font-size:22px;padding:0}
 .live-toggle.off{background:transparent;color:var(--ink);border-color:var(--line)}
 .music-fab.on{opacity:1;background:#ffd05a;color:#3a1208;border-color:#ffd05a}
 .sc-frame{position:fixed;left:-400px;bottom:0;width:300px;height:120px;border:0;opacity:0;pointer-events:none}
@@ -332,6 +340,19 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;paddin
   </header>
   <div class="live-body">
     <p class="live-state" id="liveState">Chưa bật.</p>
+    <div class="live-ctl" id="liveCtl" hidden>
+      <div class="live-bar">
+        <span id="liveCurT">0:00</span>
+        <input type="range" id="liveBar" min="0" max="1000" value="0" step="1" aria-label="Tua nhạc cho mọi người">
+        <span id="liveDurT">0:00</span>
+      </div>
+      <div class="live-btns">
+        <button type="button" id="liveBack" aria-label="Lùi 10 giây">−10s</button>
+        <button type="button" class="big" id="livePlay" aria-label="Tạm dừng cho mọi người">⏸</button>
+        <button type="button" id="liveFwd" aria-label="Tới 10 giây">+10s</button>
+        <button type="button" id="liveNext" aria-label="Bài tiếp theo">⏭</button>
+      </div>
+    </div>
     <button class="live-toggle" id="liveToggle" type="button">Bật chế độ phát nhạc</button>
     <button class="live-toggle off" id="livePick" type="button" hidden>Chọn bài phát ngay</button>
     <p class="song-note">Máy này phát nhạc; mọi máy đang mở trang sẽ phát cùng bài, cùng thời điểm. Giữ trang này mở để điều khiển.</p>
@@ -1489,6 +1510,7 @@ const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 // quieter while a wish is read aloud
 function duck(on){
   ducked = on;
+  if (livePaused) return;                    // the admin paused everyone: don't start it again after a wish
   const p = curPlayer();
   if (!p || !p.ready) return;
   p.w.setVolume(on ? DUCK_VOL : MUSIC_VOL);
@@ -1580,7 +1602,10 @@ function playYT(id, title, by){
           if (cur === -3 && musicOn) { e.target.playVideo(); keepPlaying(Y, guard, -1); }
           else e.target.pauseVideo();
         },
-        onStateChange: e => { if (e.data === 0 && musicOn && cur === -3 && !liveFollowing) next(); },
+        onStateChange: e => {
+          if (e.data === 0 && musicOn && cur === -3 && !liveFollowing) next();
+          if ((e.data === 1 || e.data === 2) && liveOn && isAdmin()) setTimeout(livePublish, 150);   // play / pause → everyone
+        },
         onError: () => { if (musicOn && cur === -3 && !liveFollowing){ toast('Video YouTube này không phát được, chuyển bài khác.'); next(); } }
       }
     });
@@ -2035,6 +2060,7 @@ function setLivePanel(on){
 function paintLive(title){
   if (!liveState) return;
   if (livePick) livePick.hidden = !liveOn;
+  if (liveCtl) liveCtl.hidden = !liveOn;
   liveState.textContent = '';
   if (!liveOn){
     liveState.textContent = 'Chưa bật.';
@@ -2096,6 +2122,7 @@ function livePublish(){
 
 // a track just started on this device: if this is the admin's live session, tell everyone at once
 function liveTrackChanged(){
+  livePaused = false;
   if (!(liveOn && isAdmin() && nowLive && (nowLive.url || nowLive.yt))) return;
   // announce immediately so other screens switch at once, then correct the position once the widget has moved
   if (liveApi){
@@ -2135,7 +2162,7 @@ function followLive(d){
     setTimeout(checkPlaying, 1700);
     return;
   }
-  if (!d.playing){ pauseLive(); return; }
+  if (!d.playing){ pauseLive(); driftCheck(target); return; }   // paused: still follow a seek
   wantPlay();
   driftCheck(target);
   setTimeout(checkPlaying, 1200);
@@ -2202,7 +2229,7 @@ function showJoin(on, muted){
 }
 let ytForcedMute = false;
 function checkPlaying(){
-  if (!liveFollowing){ showJoin(false); return; }
+  if (!liveFollowing || (liveDoc && !liveDoc.playing)){ showJoin(false); return; }
   const p = curPlayer();
   if (!p || !p.ready) return;
   if (p === Y){
@@ -2283,9 +2310,65 @@ if (liveJoin){
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => {
   if (!liveFollowing) return;
   unmuteForced();
-  wantPlay();
+  if (liveDoc && liveDoc.playing) wantPlay();   // a tap must not resume what the admin paused
   setTimeout(checkPlaying, 900);
 }, true));
+
+// ---- admin remote: play / pause / seek / next on this screen, every other screen follows at once ----
+const liveCtl = $('liveCtl'), liveBar = $('liveBar'), livePlayBtn = $('livePlay');
+const liveCurT = $('liveCurT'), liveDurT = $('liveDurT');
+let livePaused = false, barDrag = false, liveTick = 0;
+const mmss = ms => { const t = Math.max(0, Math.floor((ms || 0) / 1000)); return `${Math.floor(t / 60)}:${p2(t % 60)}`; };
+function adminState(cb){
+  const p = curPlayer();
+  if (!p || !p.ready) return cb(null);
+  if (p === Y){
+    if (!Y.p || !Y.p.getCurrentTime) return cb(null);
+    return cb({ p, pos: Y.p.getCurrentTime() * 1000, dur: (Y.p.getDuration ? Y.p.getDuration() : 0) * 1000, playing: Y.p.getPlayerState && Y.p.getPlayerState() === 1 });
+  }
+  p.w.getPosition(pos => p.w.getDuration(dur => p.w.isPaused(paused => cb({ p, pos, dur, playing: !paused }))));
+}
+function paintCtl(){
+  if (!liveCtl || liveCtl.hidden) return;
+  adminState(st => {
+    if (!st) return;
+    livePlayBtn.textContent = st.playing ? '⏸' : '▶';
+    livePlayBtn.setAttribute('aria-label', st.playing ? 'Tạm dừng cho mọi người' : 'Phát cho mọi người');
+    liveDurT.textContent = mmss(st.dur);
+    if (!barDrag){
+      liveBar.value = st.dur ? Math.round(st.pos / st.dur * 1000) : 0;
+      liveCurT.textContent = mmss(st.pos);
+    }
+  });
+}
+function adminSeek(ms){
+  const p = curPlayer();
+  if (!p || !p.ready) return;
+  const t = Math.max(0, Math.round(ms));
+  if (p === Y){ if (Y.p && Y.p.seekTo) Y.p.seekTo(t / 1000, true); }
+  else p.w.seekTo(t);
+  setTimeout(() => { livePublish(); paintCtl(); }, 350);
+}
+if (liveCtl){
+  livePlayBtn.addEventListener('click', () => adminState(st => {
+    if (!st) return;
+    if (st.playing){ livePaused = true; guard++; st.p.w.pause(); }   // guard++ stops any pending auto-resume
+    else { livePaused = false; st.p.w.play(); }
+    setTimeout(() => { livePublish(); paintCtl(); }, 300);
+  }));
+  $('liveBack').addEventListener('click', () => adminState(st => st && adminSeek(st.pos - 10000)));
+  $('liveFwd').addEventListener('click', () => adminState(st => st && adminSeek(Math.min(st.pos + 10000, (st.dur || 1e9) - 1000))));
+  $('liveNext').addEventListener('click', () => { livePaused = false; next(); setTimeout(paintCtl, 1200); });
+  liveBar.addEventListener('input', () => {
+    barDrag = true;
+    adminState(st => { if (st) liveCurT.textContent = mmss(liveBar.value / 1000 * st.dur); });
+  });
+  liveBar.addEventListener('change', () => {
+    adminState(st => { barDrag = false; if (st && st.dur) adminSeek(liveBar.value / 1000 * st.dur); });
+  });
+  // refresh the bar once a second while the panel is open
+  liveTick = setInterval(() => { if (liveOn && liveEl && !liveEl.hidden) paintCtl(); }, 1000);
+}
 </script>
 </body>
 </html>

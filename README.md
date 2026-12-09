@@ -113,6 +113,8 @@ Chỉ tài khoản **hiu99xl@gmail.com** thấy nút phát nhạc (biểu tượ
 - Mọi máy đang mở trang tự phát đúng bài đó, nhảy tới đúng vị trí; lệch quá 1,5 giây sẽ tự chỉnh.
 - Admin đổi bài (order, chuyển bài) → các máy chuyển theo.
 - Người thường chỉ có **order bài** và **kéo thả đổi thứ tự phát** trong "Hàng chờ" (hoặc bấm ▲▼ — dùng được cả trên điện thoại và TV). Thứ tự này áp dụng cho mọi màn hình.
+- Trong panel admin có **bộ điều khiển**: ⏸/▶ tạm dừng hoặc phát, thanh tua, −10s / +10s, ⏭ bài tiếp theo. Mọi máy làm theo ngay (tạm dừng cùng lúc, nhảy tới đúng chỗ admin tua). Người xem chạm màn hình cũng không tự phát lại khi admin đang dừng.
+- Bài YouTube (order hoặc admin chọn) cũng phát live như bài SoundCloud. Tivi chặn tiếng vẫn chạy video tắt tiếng đúng nhịp, bấm OK một lần là có tiếng.
 - Trong panel admin có nút **"Chọn bài phát ngay"**: mở danh sách bài, bấm một bài là mọi máy chuyển sang bài đó ngay lập tức. Khi đang ở chế độ live, người khác order bài cũng không chen được vào nhạc của admin.
 - Máy khác cần chạm vào trang một lần (chính sách autoplay của trình duyệt) rồi mới nghe được.
 - Admin phải giữ trang mở; đóng quá 2 phút thì các máy ngừng theo.
