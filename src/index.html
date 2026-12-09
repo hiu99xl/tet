@@ -108,6 +108,10 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .unmute{position:fixed;left:max(14px,2vw);bottom:max(14px,2vw);z-index:60;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,208,90,.6);background:rgba(24,2,6,.9);color:#fff;font:inherit;font-size:14px;cursor:pointer}
 .live-join{position:fixed;left:50%;bottom:72px;z-index:71;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,208,90,.65);background:rgba(24,2,6,.95);color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .live-join[hidden]{display:none}
+/* TVs: a big prompt in the middle, already focused, so one press of OK on the remote starts the sound */
+.live-join.tv{top:50%;bottom:auto;transform:translate(-50%,-50%);padding:20px 34px;font-size:26px;gap:14px;border-width:2px}
+.live-join.tv svg{width:30px;height:30px}
+.live-join:focus-visible,.live-join.tv:focus{outline:3px solid #ffd05a;outline-offset:4px}
 .unmute[hidden]{display:none}
 .unmute svg{width:18px;height:18px;color:#ffd05a;flex:none}
 .fs .i-exit{display:none}
@@ -2112,12 +2116,10 @@ function applyLive(d){
 function followLive(d){
   const key = d.yt ? 'yt:' + d.yt : (d.url || '');
   if (!key) return;
-  if (!touched && !(navigator.userActivation && navigator.userActivation.hasBeenActive)){
-    autoLive = true;
-    showJoin(true);
-    toast('Chạm vào màn hình để nghe nhạc trực tiếp.');
-    return;
-  }
+  // always try to play: many TV browsers allow sound without a tap. If this one blocks it,
+  // checkPlaying() falls back (muted YouTube) and puts up the prompt; the first tap / remote key starts it.
+  if (!activated()) autoLive = true;
+  startWatch();
   const target = Math.max(0, +d.pos || 0);
   const onLive = d.yt ? cur === -3 : cur === -2;
   // switch when the track changed, or when something local took the player back
@@ -2178,6 +2180,7 @@ function pauseLive(){
 
 function stopFollow(){
   showJoin(false);
+  stopWatch();
   if (!liveFollowing) return;
   liveFollowing = false;
   liveKey = '';
@@ -2185,16 +2188,61 @@ function stopFollow(){
 }
 
 // browsers block sound until the viewer taps the page: point at it, then start on that tap
-function showJoin(on){
-  if (liveJoin) liveJoin.hidden = !on;
+const activated = () => touched || !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+const joinText = liveJoin && liveJoin.querySelector('span');
+function showJoin(on, muted){
+  if (!liveJoin) return;
+  const was = !liveJoin.hidden;
+  liveJoin.hidden = !on;
+  if (!on) return;
+  if (joinText) joinText.textContent = muted ? 'Bấm để bật tiếng nhạc trực tiếp' : (isLite() ? 'Bấm OK để nghe nhạc trực tiếp' : 'Bấm để nghe nhạc trực tiếp');
+  liveJoin.classList.toggle('tv', isLite());
+  // on a TV the remote can reach it straight away
+  if (!was && isLite()) try { liveJoin.focus({ preventScroll: true }); } catch (e) { liveJoin.focus(); }
 }
+let ytForcedMute = false;
 function checkPlaying(){
   if (!liveFollowing){ showJoin(false); return; }
   const p = curPlayer();
   if (!p || !p.ready) return;
-  if (p === Y) showJoin(!(Y.p && Y.p.getPlayerState && Y.p.getPlayerState() === 1));
-  else p.w.isPaused(paused => showJoin(paused));
+  if (p === Y){
+    const on = Y.p && Y.p.getPlayerState && Y.p.getPlayerState() === 1;
+    if (!on && Y.p && Y.p.mute && liveDoc && liveDoc.playing){
+      // sound blocked: browsers still allow muted playback, so the screen stays in step; one tap unmutes
+      Y.p.mute(); ytForcedMute = true; Y.p.playVideo();
+    }
+    showJoin(!on || ytForcedMute, ytForcedMute);
+  } else {
+    // the widget can report "playing" while the browser has blocked it: check the position really moves
+    p.w.getPosition(a => setTimeout(() => {
+      if (curPlayer() !== p) return;
+      p.w.getPosition(b => p.w.isPaused(paused => showJoin(paused || !(b > a + 300))));
+    }, 1200));
+  }
 }
+function unmuteForced(){
+  if (ytForcedMute && Y.p && Y.p.unMute){ Y.p.unMute(); Y.p.setVolume(ducked ? DUCK_VOL : MUSIC_VOL); ytForcedMute = false; }
+}
+// while following: keep nudging the player (TV browsers pause it on their own), keep the screen awake
+let liveWatch = 0, wakeLock = null;
+function startWatch(){
+  if (!liveWatch) liveWatch = setInterval(() => {
+    if (!liveFollowing || !liveDoc || !liveDoc.on){ stopWatch(); return; }
+    if (liveDoc.playing){ wantPlay(); setTimeout(checkPlaying, 800); }
+  }, 4000);
+  if (!wakeLock && navigator.wakeLock && navigator.wakeLock.request && document.visibilityState === 'visible'){
+    navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
+  }
+}
+function stopWatch(){
+  clearInterval(liveWatch); liveWatch = 0;
+  if (wakeLock){ wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !liveFollowing) return;
+  startWatch();                                   // wake lock is dropped when the page is hidden
+  if (liveDoc){ applyLive(liveDoc); }             // and catch up with the live position
+});
 
 // admin: play a chosen song right now on every screen
 function playNow(url, title){
@@ -2226,13 +2274,15 @@ if (liveJoin){
     touched = true;
     syncUnmute();
     if (!musicOn){ musicOn = true; musicStopped = false; syncMusic(); }
-    if (liveDoc){ liveKey = ''; followLive(liveDoc); }   // force a fresh load of the live track
+    if (ytForcedMute && cur === -3) unmuteForced();          // already in step, just muted: turn the sound on
+    else if (liveDoc){ liveKey = ''; followLive(liveDoc); }   // force a fresh load of the live track
     setTimeout(checkPlaying, 1500);
   });
 }
 // any tap while following live music is a chance to start the blocked player
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => {
   if (!liveFollowing) return;
+  unmuteForced();
   wantPlay();
   setTimeout(checkPlaying, 900);
 }, true));
