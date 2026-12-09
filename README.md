@@ -116,6 +116,8 @@ Chỉ tài khoản **hiu99xl@gmail.com** thấy nút phát nhạc (biểu tượ
 - Trong panel admin có **bộ điều khiển**: ⏸/▶ tạm dừng hoặc phát, thanh tua, −10s / +10s, ⏭ bài tiếp theo. Mọi máy làm theo ngay (tạm dừng cùng lúc, nhảy tới đúng chỗ admin tua). Người xem chạm màn hình cũng không tự phát lại khi admin đang dừng.
 - Bài YouTube (order hoặc admin chọn) cũng phát live như bài SoundCloud. Tivi chặn tiếng vẫn chạy video tắt tiếng đúng nhịp, bấm OK một lần là có tiếng.
 - Trong panel admin có nút **"Chọn bài phát ngay"**: mở danh sách bài, bấm một bài là mọi máy chuyển sang bài đó ngay lập tức. Khi đang ở chế độ live, người khác order bài cũng không chen được vào nhạc của admin.
+- Trong "Hàng chờ", admin có nút **▶** cạnh từng bài người khác order: bấm là phát bài đó ngay (đang live thì mọi máy phát theo; không live thì phát trên máy admin và đưa bài lên đầu hàng chờ).
+- Trên tivi, khi có lời chúc mới thì nhạc tạm dừng để đọc rồi phát tiếp đúng vị trí đang live (nhiều tivi chỉ phát được một âm thanh một lúc).
 - Máy khác cần chạm vào trang một lần (chính sách autoplay của trình duyệt) rồi mới nghe được.
 - Admin phải giữ trang mở; đóng quá 2 phút thì các máy ngừng theo.
 

@@ -200,6 +200,7 @@ tr.next td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .qbtn:hover{border-color:var(--gold2)}
 .qbtn:disabled{opacity:.3;cursor:default}
 .qbtn.del{color:var(--muted)}
+.qbtn.go{color:var(--gold2);border-color:var(--gold2)}
 .song.q .go{background:transparent;color:var(--muted);border:1px solid var(--line);cursor:pointer}
 .song-note{font-size:12px;color:var(--muted);line-height:1.4}
 .song-sc{color:#ffd05a;font-size:13px;font-weight:700}
@@ -1508,11 +1509,23 @@ const MUSIC_CMD = /^@music\b/i;
 const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 
 // quieter while a wish is read aloud
+// TV browsers often play one sound at a time: there the music holds (pauses) while a wish is read
+let duckTimer = 0;
+const holdMusic = () => isLite();
 function duck(on){
   ducked = on;
+  clearTimeout(duckTimer);
+  if (on) duckTimer = setTimeout(() => { if (ducked) duck(false); }, 90000);   // never stay held if "ended" is lost
   if (livePaused) return;                    // the admin paused everyone: don't start it again after a wish
   const p = curPlayer();
   if (!p || !p.ready) return;
+  if (holdMusic()){
+    if (on){ p.w.pause(); return; }
+    // the wish is over: back to the live position, or carry on with the local song
+    if (liveFollowing && liveDoc) setTimeout(() => { if (!ducked && liveDoc) applyLive(liveDoc); }, 300);
+    else if (musicOn) setTimeout(() => { if (!ducked && musicOn) p.w.play(); }, 300);
+    return;
+  }
   p.w.setVolume(on ? DUCK_VOL : MUSIC_VOL);
   // some browsers (iPhone) pause other audio while a wish is spoken: pick the music back up
   if (!on && musicOn) setTimeout(() => p.w.isPaused(paused => { if (paused && musicOn) p.w.play(); }), 300);
@@ -1604,7 +1617,7 @@ function playYT(id, title, by){
         },
         onStateChange: e => {
           if (e.data === 0 && musicOn && cur === -3 && !liveFollowing) next();
-          if ((e.data === 1 || e.data === 2) && liveOn && isAdmin() && cur === -3){                         // play / pause → everyone
+          if ((e.data === 1 || e.data === 2) && liveOn && isAdmin() && cur === -3 && !ducked){                         // play / pause → everyone
             livePaused = e.data === 2;
             setTimeout(livePublish, 150);
           }
@@ -1620,7 +1633,7 @@ function keepPlaying(p, my, t){
   const check = () => {
     if (my !== guard || !musicOn || ++tries > 6) return;
     const go = () => {
-      p.w.isPaused(paused => { if (paused) p.w.play(); });
+      if (!(ducked && holdMusic())) p.w.isPaused(paused => { if (paused) p.w.play(); });
       if (!nowTitle) p.w.getCurrentSound(x => { if (my === guard && x && x.title) setNow(x.title, nowBy); });
       setTimeout(check, 900);
     };
@@ -1878,6 +1891,13 @@ function queueRow(o, i, n, mine){
   dn.addEventListener('click', () => moveOrder(o.id, 1));
   const acts = el('span', 'qa');
   acts.append(up, dn);
+  if (isAdmin()){
+    const go = el('button', 'qbtn go', '▶');
+    go.type = 'button'; go.setAttribute('aria-label', 'Phát ngay bài này');
+    go.title = liveOn ? 'Phát ngay cho mọi màn hình' : 'Phát ngay (bật chế độ phát nhạc để mọi màn hình cùng nghe)';
+    go.addEventListener('click', () => playOrder(o));
+    acts.append(go);
+  }
   if (mine){
     const del = el('button', 'qbtn del', '✕');
     del.type = 'button'; del.setAttribute('aria-label', 'Huỷ bài này');
@@ -2177,6 +2197,7 @@ function followLive(d){
     return;
   }
   if (!d.playing){ pauseLive(); driftCheck(target); return; }   // paused: still follow a seek
+  if (ducked && holdMusic()) return;                            // a wish is being read: catch up once it ends
   wantPlay();
   setTimeout(() => ensurePlaying(), 1600);
   driftCheck(target);
@@ -2206,6 +2227,7 @@ function seekLive(ms){
 }
 
 function wantPlay(){
+  if (ducked) return;                        // a wish is being read: don't talk over it (or cut it off on TVs)
   const p = curPlayer();
   if (!p || !p.ready) return;
   if (p === Y){
@@ -2244,6 +2266,7 @@ function showJoin(on, muted){
 }
 let ytForcedMute = false;
 function checkPlaying(){
+  if (ducked) return;                        // the music is held for a wish, not blocked
   if (!liveFollowing || (liveDoc && !liveDoc.playing)){ showJoin(false); return; }
   const p = curPlayer();
   if (!p || !p.ready) return;
@@ -2271,7 +2294,7 @@ let liveWatch = 0, wakeLock = null;
 // some TV browsers ignore play() after a pause: then load the track again at the live position
 let reloads = 0;
 function ensurePlaying(){
-  if (!liveFollowing || !liveDoc || !liveDoc.playing) return;
+  if (ducked || !liveFollowing || !liveDoc || !liveDoc.playing) return;
   const p = curPlayer();
   if (!p || !p.ready) return;
   const stuck = paused => {
@@ -2302,21 +2325,32 @@ document.addEventListener('visibilitychange', () => {
   if (liveDoc){ applyLive(liveDoc); }             // and catch up with the live position
 });
 
+// admin: play someone's queued order right now (on every screen when the live mode is on)
+function playOrder(o){
+  if (!isAdmin()) return;
+  doneOrders.add(o.id);
+  if (liveOn){ playNow(o.url, o.title, o.name || 'Ẩn danh'); return; }
+  // without the live mode: play it here and move it to the front so the other screens play it next
+  const ids = orders.filter(x => !doneOrders.has(x.id) || x.id === o.id).map(x => x.id);
+  if (songApi && songApi.me()) songApi.reorder([o.id, ...ids.filter(id => id !== o.id)]).catch(() => {});
+  playNow(o.url, o.title, o.name || 'Ẩn danh', true);
+}
 // admin: play a chosen song right now on every screen
-function playNow(url, title){
-  if (!isAdmin() || !liveOn){ orderSong(url, title); return; }
+function playNow(url, title, by, here){
+  if (!isAdmin() || (!liveOn && !here)){ orderSong(url, title); return; }
+  by = by || 'Admin';
   if (!musicOn){ musicOn = true; musicStopped = false; syncMusic(); }
   const yid = ytId(url);
   if (yid){
-    playYT(yid, title, 'Admin');
+    playYT(yid, title, by);
   } else {
     loadPlayers().then(() => {
       const hit = findInLists(url);
-      if (hit) playTrack(hit[0], hit[1], 'Admin');
-      else playUrl(url, title, 'Admin');
+      if (hit) playTrack(hit[0], hit[1], by);
+      else playUrl(url, title, by);
     }).catch(() => toast('Không phát được bài này.'));
   }
-  toast(`Đang phát “${title}” cho mọi người.`);
+  toast(liveOn ? `Đang phát “${title}” cho mọi người.` : `Đang phát “${title}” trên máy này.`);
   drawSongs();
 }
 
