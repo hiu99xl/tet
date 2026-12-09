@@ -1604,7 +1604,10 @@ function playYT(id, title, by){
         },
         onStateChange: e => {
           if (e.data === 0 && musicOn && cur === -3 && !liveFollowing) next();
-          if ((e.data === 1 || e.data === 2) && liveOn && isAdmin()) setTimeout(livePublish, 150);   // play / pause → everyone
+          if ((e.data === 1 || e.data === 2) && liveOn && isAdmin() && cur === -3){                         // play / pause → everyone
+            livePaused = e.data === 2;
+            setTimeout(livePublish, 150);
+          }
         },
         onError: () => { if (musicOn && cur === -3 && !liveFollowing){ toast('Video YouTube này không phát được, chuyển bài khác.'); next(); } }
       }
@@ -2113,10 +2116,11 @@ function livePublish(){
     });
     if (!liveEl.hidden) paintLive();
   };
+  // "playing" is what the admin chose (⏸/▶), not what the player says while it is still loading
   if (p === Y){
-    if (Y.p && Y.p.getCurrentTime) send(Y.p.getCurrentTime() * 1000, !!(Y.p.getPlayerState && Y.p.getPlayerState() === 1));
+    if (Y.p && Y.p.getCurrentTime) send(Y.p.getCurrentTime() * 1000, !livePaused);
   } else {
-    p.w.getPosition(pos => p.w.isPaused(paused => send(pos, !paused)));
+    p.w.getPosition(pos => send(pos, !livePaused));
   }
 }
 
@@ -2131,10 +2135,20 @@ function liveTrackChanged(){
   setTimeout(livePublish, 1500);
 }
 
+let liveSig = '', liveSeenAt = 0, liveDocAt = 0;
 function applyLive(d){
   if (!d || !d.on){ stopFollow(); return; }
   const at = d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : 0;
-  if (at && Date.now() - at > 120000){ stopFollow(); return; }   // admin page closed: stop following
+  const sig = [at, d.pos, d.playing, d.yt || d.url].join('|');
+  if (sig !== liveSig){
+    if (liveSig) liveSeenAt = Date.now();      // it changed while this screen watched: the admin is there
+    liveSig = sig;
+    liveDocAt = Date.now();
+  }
+  // the admin's page sends a heartbeat every few seconds. Fresh by server time (either way, TV clocks are
+  // often wrong), or seen changing in the last 30 s; an old doc that never changes is not followed
+  const fresh = !at || Math.abs(Date.now() - at) < 120000 || Date.now() - liveSeenAt < 30000;
+  if (!fresh){ stopFollow(); return; }
   liveDoc = d;
   if (isAdmin() && liveOn){ paintLive(d.title); return; }
   followLive(d);
@@ -2147,7 +2161,7 @@ function followLive(d){
   // checkPlaying() falls back (muted YouTube) and puts up the prompt; the first tap / remote key starts it.
   if (!activated()) autoLive = true;
   startWatch();
-  const target = Math.max(0, +d.pos || 0);
+  const target = Math.max(0, +d.pos || 0) + (d.playing && liveDocAt ? Date.now() - liveDocAt : 0);
   const onLive = d.yt ? cur === -3 : cur === -2;
   // switch when the track changed, or when something local took the player back
   if (key !== liveKey || !onLive){
@@ -2164,6 +2178,7 @@ function followLive(d){
   }
   if (!d.playing){ pauseLive(); driftCheck(target); return; }   // paused: still follow a seek
   wantPlay();
+  setTimeout(() => ensurePlaying(), 1600);
   driftCheck(target);
   setTimeout(checkPlaying, 1200);
 }
@@ -2243,6 +2258,7 @@ function checkPlaying(){
     // the widget can report "playing" while the browser has blocked it: check the position really moves
     p.w.getPosition(a => setTimeout(() => {
       if (curPlayer() !== p) return;
+      if (!liveFollowing || !liveDoc || !liveDoc.playing){ showJoin(false); return; }   // the admin paused meanwhile
       p.w.getPosition(b => p.w.isPaused(paused => showJoin(paused || !(b > a + 300))));
     }, 1200));
   }
@@ -2252,10 +2268,25 @@ function unmuteForced(){
 }
 // while following: keep nudging the player (TV browsers pause it on their own), keep the screen awake
 let liveWatch = 0, wakeLock = null;
+// some TV browsers ignore play() after a pause: then load the track again at the live position
+let reloads = 0;
+function ensurePlaying(){
+  if (!liveFollowing || !liveDoc || !liveDoc.playing) return;
+  const p = curPlayer();
+  if (!p || !p.ready) return;
+  const stuck = paused => {
+    if (!paused){ reloads = 0; return; }
+    if (++reloads > 3 || !activated()){ checkPlaying(); return; }   // still blocked: the tap prompt
+    liveKey = '';
+    followLive(liveDoc);
+  };
+  if (p === Y) stuck(!(Y.p && Y.p.getPlayerState && Y.p.getPlayerState() === 1) && !ytForcedMute);
+  else p.w.isPaused(stuck);
+}
 function startWatch(){
   if (!liveWatch) liveWatch = setInterval(() => {
     if (!liveFollowing || !liveDoc || !liveDoc.on){ stopWatch(); return; }
-    if (liveDoc.playing){ wantPlay(); setTimeout(checkPlaying, 800); }
+    if (liveDoc.playing){ wantPlay(); setTimeout(ensurePlaying, 1500); setTimeout(checkPlaying, 800); }
   }, 4000);
   if (!wakeLock && navigator.wakeLock && navigator.wakeLock.request && document.visibilityState === 'visible'){
     navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
@@ -2354,7 +2385,8 @@ if (liveCtl){
     if (!st) return;
     if (st.playing){ livePaused = true; guard++; st.p.w.pause(); }   // guard++ stops any pending auto-resume
     else { livePaused = false; st.p.w.play(); }
-    setTimeout(() => { livePublish(); paintCtl(); }, 300);
+    livePublish();                                // tell everyone straight away
+    setTimeout(() => { livePublish(); paintCtl(); }, 600);
   }));
   $('liveBack').addEventListener('click', () => adminState(st => st && adminSeek(st.pos - 10000)));
   $('liveFwd').addEventListener('click', () => adminState(st => st && adminSeek(Math.min(st.pos + 10000, (st.dur || 1e9) - 1000))));
