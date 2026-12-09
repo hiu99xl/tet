@@ -1509,9 +1509,10 @@ const MUSIC_CMD = /^@music\b/i;
 const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 
 // quieter while a wish is read aloud
-// TV browsers often play one sound at a time: there the music holds (pauses) while a wish is read
+// TV browsers often play one sound at a time: there SoundCloud holds (pauses) while a wish is read.
+// YouTube never pauses for a wish: it only turns down, so the video keeps running and never reloads
 let duckTimer = 0;
-const holdMusic = () => isLite();
+const holdMusic = () => isLite() && cur !== -3;
 function duck(on){
   ducked = on;
   clearTimeout(duckTimer);
@@ -2318,8 +2319,11 @@ function ensurePlaying(){
     followLive(liveDoc);
   };
   if (p === Y){
+    // YouTube is never reloaded: just ask it to play again (3 = buffering: still on its way)
     const st = Y.p && Y.p.getPlayerState ? Y.p.getPlayerState() : -1;
-    stuck(st !== 1 && st !== 3 && !ytForcedMute);            // 3 = buffering: still on its way
+    if (st !== 1 && st !== 3 && Y.p.playVideo) Y.p.playVideo();
+    if (st !== 1 && st !== 3 && !ytForcedMute && ++reloads > 3) checkPlaying();
+    else if (st === 1) reloads = 0;
   }
   else p.w.isPaused(stuck);
 }
@@ -2383,8 +2387,11 @@ if (liveJoin){
     touched = true;
     syncUnmute();
     if (!musicOn){ musicOn = true; musicStopped = false; syncMusic(); }
-    if (ytForcedMute && cur === -3) unmuteForced();          // already in step, just muted: turn the sound on
-    else if (liveDoc){ liveKey = ''; followLive(liveDoc); }   // force a fresh load of the live track
+    if (cur === -3 && liveDoc && liveDoc.yt){                  // YouTube: never reload, just sound on and play
+      unmuteForced();
+      if (Y.p && Y.p.playVideo && liveDoc.playing) Y.p.playVideo();
+    }
+    else if (liveDoc){ liveKey = ''; followLive(liveDoc); }   // SoundCloud: force a fresh load of the live track
     setTimeout(checkPlaying, 1500);
   });
 }
