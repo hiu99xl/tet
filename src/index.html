@@ -1500,7 +1500,7 @@ let cur = -1, curTrack = -1, guard = 0, nowTitle = '', nowBy = '';
 let played = new Set();                     // "list:track" already played this round
 let orders = [], lastOrderAt = 0, songsShown = false;
 const doneOrders = new Set();               // orders this screen has played (or skipped)
-const MUSIC_VOL = 70, DUCK_VOL = 15;
+const MUSIC_VOL = 50, DUCK_VOL = 5;   // music at half the wish voice (which plays at 100%); 5% while a wish is read
 const SC_URL = /^https?:\/\/(?:www\.|m\.|on\.)?soundcloud\.com\/\S+/i;
 const YT_URL = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S+/i;
 const ytId = u => { const m = /(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i.exec(u || ''); return m ? m[1] : ''; };
