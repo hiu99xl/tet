@@ -1374,7 +1374,23 @@ function pickVoice(){
   const vs = synth.getVoices() || [];
   viVoice = vs.filter(v => /^vi/i.test(v.lang)).sort((a, b) => (b.localService === false) - (a.localService === false))[0] || null;
 }
+// tet.ap.vn/?debug shows what the sound is doing, to find out why a device stops the music
+const DEBUG = /[?&]debug\b/.test(location.search);
+let dbgEl = null;
+function dbg(msg){
+  if (!DEBUG) return;
+  if (!dbgEl){
+    dbgEl = document.createElement('pre');
+    dbgEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;max-width:min(560px,94vw);max-height:46vh;overflow:auto;margin:0;padding:8px 10px;background:rgba(0,0,0,.82);color:#9f9;font:12px/1.4 monospace;border-radius:8px;white-space:pre-wrap;pointer-events:none';
+    document.body.append(dbgEl);
+  }
+  const d = new Date();
+  const line = String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0') + '.' + String(Math.floor(d.getMilliseconds() / 100)) + ' ' + msg;
+  dbgEl.textContent = (line + '\n' + dbgEl.textContent).split('\n').slice(0, 30).join('\n');
+}
+if (DEBUG) setTimeout(() => dbg('debug on · ' + navigator.userAgent.slice(0, 120)), 500);
 function speakLocal(text){
+  dbg('wish: device voice (no MP3)');
   if (!synth || !text) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'vi-VN';
@@ -1400,9 +1416,10 @@ function audioCtx(){
   try { actx = new C(); } catch (e) { actx = null; }
   return actx;
 }
-function playWeb(url, done, fallback){
+function playWeb(url, done, fallback0){
   const c = audioCtx();
-  if (!c) return fallback();
+  const fallback = why => { dbg('wish: <audio> fallback (' + (why && why.message || why || (c && c.state)) + ')'); fallback0(); };
+  if (!c) return fallback('no Web Audio');
   const go = () => fetch(url).then(r => r.arrayBuffer())
     .then(buf => new Promise((ok, fail) => { const p = c.decodeAudioData(buf, ok, fail); if (p && p.catch) p.catch(fail); }))
     .then(audio => {
@@ -1413,6 +1430,7 @@ function playWeb(url, done, fallback){
       webSrc = src;
       src.onended = () => { webSrc = null; duck(false); done(); };
       duck(true);
+      dbg('wish: Web Audio start ' + audio.duration.toFixed(1) + 's');
       src.start(0);
     })
     .catch(() => fallback());
@@ -1547,7 +1565,10 @@ const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 // a wish never stops the music (SoundCloud or YouTube): it only turns it down while it is read
 let duckTimer = 0;
 let duckKeep = 0;
+// the music should be playing right now (not paused by the admin, by the viewer, or by a song change)
+const musicWanted = () => musicOn && !livePaused && !(liveFollowing && liveDoc && !liveDoc.playing);
 function duck(on){
+  dbg('duck ' + (on ? 'ON (music 5%)' : 'off (music 50%)'));
   ducked = on;
   clearTimeout(duckTimer);
   clearInterval(duckKeep);
@@ -1557,7 +1578,7 @@ function duck(on){
     const q = curPlayer();
     if (!ducked || !musicOn || livePaused || !q || !q.ready) return;
     if (liveFollowing && liveDoc && !liveDoc.playing) return;
-    q.w.isPaused(paused => { if (paused && ducked && musicOn) q.w.play(); });
+    q.w.isPaused(paused => { if (paused && ducked && musicOn){ dbg('music found paused during wish → play'); q.w.play(); } });
   }, 1000);
   if (livePaused) return;                    // the admin paused everyone: don't start it again after a wish
   const p = curPlayer();
@@ -1614,7 +1635,15 @@ function pickNext(){
   }
   return pool[Math.floor(Math.random() * pool.length)];
 }
+// a SoundCloud player paused: if it is the current song and nobody meant it (a device pausing the
+// music for the wish voice), start it again at once
+function scPaused(p, idx){
+  const mine = cur === idx;
+  dbg('SoundCloud PAUSE' + (mine ? '' : ' (other list)') + (ducked ? ' during wish' : '') + (musicWanted() ? '' : ' (meant: music off / admin paused)'));
+  if (mine && musicWanted() && ducked) setTimeout(() => { if (cur === idx && musicWanted()) p.w.play(); }, 150);
+}
 function pauseAll(keep){
+  dbg('pauseAll (song change)');
   W.concat([X, Y]).forEach(p => { if (p !== keep && p.ready) p.w.pause(); });
   if (keep !== Y) ytBox.hidden = true;
 }
@@ -1654,6 +1683,8 @@ function playYT(id, title, by){
           else e.target.pauseVideo();
         },
         onStateChange: e => {
+          dbg('YouTube state ' + e.data + (ducked ? ' during wish' : ''));
+          if (e.data === 2 && ducked && cur === -3 && musicWanted()) setTimeout(() => { if (ducked && musicWanted()) e.target.playVideo(); }, 150);
           if (e.data === 0 && musicOn && cur === -3 && !liveFollowing) next();
           if ((e.data === 1 || e.data === 2) && liveOn && isAdmin() && cur === -3 && !ducked){                         // play / pause → everyone
             livePaused = e.data === 2;
@@ -1787,9 +1818,11 @@ function loadPlayers(){
       makePlayer(p.url, p, () => { if (!p.w.__filled){ p.w.__filled = true; fill(); } });
       // the widget would move on to the next song in its list: choose ourselves instead
       p.w.bind(E.FINISH, () => { if (musicOn && cur === li && !liveFollowing) next(); });
+      p.w.bind(E.PAUSE, () => scPaused(p, li));
     });
     makePlayer(MUSIC_LISTS[0], X, () => { X.ready = true; });
     X.w.bind(E.FINISH, () => { if (musicOn && cur === -2 && !liveFollowing) next(); });
+    X.w.bind(E.PAUSE, () => scPaused(X, -2));
   });
   loading.catch(() => { loading = null; });
   return loading;
@@ -2275,6 +2308,7 @@ function wantPlay(){
 }
 
 function pauseLive(){
+  dbg('pauseLive (admin paused)');
   if (cur === -2 && X.ready) X.w.pause();
   else if (cur === -3 && Y.p && Y.p.pauseVideo) Y.p.pauseVideo();
 }

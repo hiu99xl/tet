@@ -118,6 +118,7 @@ Chỉ tài khoản **hiu99xl@gmail.com** thấy nút phát nhạc (biểu tượ
 - Trong panel admin có nút **"Chọn bài phát ngay"**: mở danh sách bài, bấm một bài là mọi máy chuyển sang bài đó ngay lập tức. Khi đang ở chế độ live, người khác order bài cũng không chen được vào nhạc của admin.
 - Trong "Hàng chờ", admin có nút **▶** cạnh từng bài người khác order: bấm là phát bài đó ngay (đang live thì mọi máy phát theo; không live thì phát trên máy admin và đưa bài lên đầu hàng chờ).
 - Âm lượng nhạc luôn ở 50% so với giọng đọc lời chúc (100%). Khi đọc lời chúc, nhạc (SoundCloud và YouTube) giảm còn 5%, không dừng và không tải lại; đọc xong tự về 50%. Giọng đọc phát qua Web Audio để tivi / điện thoại không tự dừng nhạc; nếu máy vẫn dừng thì trang bật lại ngay.
+- Mở `https://tet.ap.vn/?debug` để xem log âm thanh ở góc trái dưới (lời chúc bắt đầu/kết thúc, nhạc bị dừng do đâu) khi cần tìm lỗi trên một thiết bị.
 - Máy khác cần chạm vào trang một lần (chính sách autoplay của trình duyệt) rồi mới nghe được.
 - Admin phải giữ trang mở; đóng quá 2 phút thì các máy ngừng theo.
 
