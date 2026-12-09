@@ -117,7 +117,7 @@ Chỉ tài khoản **hiu99xl@gmail.com** thấy nút phát nhạc (biểu tượ
 - Bài YouTube (order hoặc admin chọn) cũng phát live như bài SoundCloud. Tivi chặn tiếng vẫn chạy video tắt tiếng đúng nhịp, bấm OK một lần là có tiếng.
 - Trong panel admin có nút **"Chọn bài phát ngay"**: mở danh sách bài, bấm một bài là mọi máy chuyển sang bài đó ngay lập tức. Khi đang ở chế độ live, người khác order bài cũng không chen được vào nhạc của admin.
 - Trong "Hàng chờ", admin có nút **▶** cạnh từng bài người khác order: bấm là phát bài đó ngay (đang live thì mọi máy phát theo; không live thì phát trên máy admin và đưa bài lên đầu hàng chờ).
-- Khi đọc lời chúc: YouTube chỉ nhỏ tiếng, không dừng và không tải lại. Bài SoundCloud trên tivi thì tạm dừng để đọc rồi phát tiếp đúng vị trí đang live (nhiều tivi chỉ phát được một âm thanh một lúc).
+- Khi đọc lời chúc, nhạc (SoundCloud và YouTube) chỉ nhỏ tiếng, không dừng và không tải lại; đọc xong tự to lại.
 - Máy khác cần chạm vào trang một lần (chính sách autoplay của trình duyệt) rồi mới nghe được.
 - Admin phải giữ trang mở; đóng quá 2 phút thì các máy ngừng theo.
 

@@ -1509,10 +1509,8 @@ const MUSIC_CMD = /^@music\b/i;
 const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 
 // quieter while a wish is read aloud
-// TV browsers often play one sound at a time: there SoundCloud holds (pauses) while a wish is read.
-// YouTube never pauses for a wish: it only turns down, so the video keeps running and never reloads
+// a wish never stops the music (SoundCloud or YouTube): it only turns it down while it is read
 let duckTimer = 0;
-const holdMusic = () => isLite() && cur !== -3;
 function duck(on){
   ducked = on;
   clearTimeout(duckTimer);
@@ -1520,16 +1518,10 @@ function duck(on){
   if (livePaused) return;                    // the admin paused everyone: don't start it again after a wish
   const p = curPlayer();
   if (!p || !p.ready) return;
-  if (holdMusic()){
-    if (on){ p.w.pause(); return; }
-    // the wish is over: back to the live position, or carry on with the local song
-    if (liveFollowing && liveDoc) setTimeout(() => { if (!ducked && liveDoc) applyLive(liveDoc); }, 300);
-    else if (musicOn) setTimeout(() => { if (!ducked && musicOn) p.w.play(); }, 300);
-    return;
-  }
   p.w.setVolume(on ? DUCK_VOL : MUSIC_VOL);
   // some browsers (iPhone) pause other audio while a wish is spoken: pick the music back up
-  if (!on && musicOn) setTimeout(() => p.w.isPaused(paused => { if (paused && musicOn) p.w.play(); }), 300);
+  if (!on && musicOn && !(liveFollowing && liveDoc && !liveDoc.playing))   // never resume what the live admin paused
+    setTimeout(() => p.w.isPaused(paused => { if (paused && musicOn && !(liveFollowing && liveDoc && !liveDoc.playing)) p.w.play(); }), 300);
 }
 function syncMusic(){
   musicBtn.classList.toggle('on', musicOn);
@@ -1635,7 +1627,7 @@ function keepPlaying(p, my, t){
   const check = () => {
     if (my !== guard || !musicOn || ++tries > 6) return;
     const go = () => {
-      if (!(ducked && holdMusic())) p.w.isPaused(paused => { if (paused) p.w.play(); });
+      p.w.isPaused(paused => { if (paused) p.w.play(); });
       if (!nowTitle) p.w.getCurrentSound(x => { if (my === guard && x && x.title) setNow(x.title, nowBy); });
       setTimeout(check, 900);
     };
@@ -2199,7 +2191,6 @@ function followLive(d){
     return;
   }
   if (!d.playing){ pauseLive(); driftCheck(target); return; }   // paused: still follow a seek
-  if (ducked && holdMusic()) return;                            // a wish is being read: catch up once it ends
   wantPlay();
   setTimeout(() => ensurePlaying(), 1600);
   driftCheck(target);
