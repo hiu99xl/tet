@@ -1390,12 +1390,44 @@ function mp3Url(b64){
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
 }
+// Web Audio for the wish voice: unlike an <audio> element it doesn't take the device's "media focus",
+// so TVs / Android phones don't pause the music while a wish is read
+let actx = null, webSrc = null;
+function audioCtx(){
+  if (actx) return actx;
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return null;
+  try { actx = new C(); } catch (e) { actx = null; }
+  return actx;
+}
+function playWeb(url, done, fallback){
+  const c = audioCtx();
+  if (!c) return fallback();
+  const go = () => fetch(url).then(r => r.arrayBuffer())
+    .then(buf => new Promise((ok, fail) => { const p = c.decodeAudioData(buf, ok, fail); if (p && p.catch) p.catch(fail); }))
+    .then(audio => {
+      if (c.state !== 'running') return fallback();
+      const src = c.createBufferSource();
+      src.buffer = audio;
+      src.connect(c.destination);
+      webSrc = src;
+      src.onended = () => { webSrc = null; duck(false); done(); };
+      duck(true);
+      src.start(0);
+    })
+    .catch(() => fallback());
+  if (c.state === 'running') go();
+  else c.resume().then(go, fallback);
+}
 // MP3s play one after another
 function playNext(){
   if (playing || !queue.length) return;
   playing = true;
   const url = queue.shift();
   const done = () => { playing = false; URL.revokeObjectURL(url); playNext(); };
+  playWeb(url, done, () => playTag(url, done));
+}
+function playTag(url, done){
   player.onended = () => { duck(false); done(); };
   player.onerror = () => { duck(false); done(); };
   player.onplay = () => duck(true);
@@ -1427,6 +1459,8 @@ function unlock(){
   touched = true;
   syncUnmute();
   if (autoLive && liveDoc){ autoLive = false; applyLive(liveDoc); }
+  const c = audioCtx();                       // Web Audio may only start inside a tap
+  if (c && c.state !== 'running') c.resume().catch(() => {});
   if (!sayOn) return;
   if (!playing){
     player.src = SILENT;
@@ -1466,6 +1500,7 @@ sayBtn.addEventListener('click', () => {
   } else {
     queue.length = 0;
     player.pause();
+    if (webSrc) try { webSrc.stop(); } catch (e) {}
     toast('Đã tắt đọc lời chúc.');
   }
 });
@@ -1511,10 +1546,19 @@ const curPlayer = () => cur === -3 ? Y : cur === -2 ? X : W[cur];
 // quieter while a wish is read aloud
 // a wish never stops the music (SoundCloud or YouTube): it only turns it down while it is read
 let duckTimer = 0;
+let duckKeep = 0;
 function duck(on){
   ducked = on;
   clearTimeout(duckTimer);
+  clearInterval(duckKeep);
   if (on) duckTimer = setTimeout(() => { if (ducked) duck(false); }, 90000);   // never stay held if "ended" is lost
+  // some devices pause the music when another sound starts: start it again straight away, the wish keeps going
+  if (on) duckKeep = setInterval(() => {
+    const q = curPlayer();
+    if (!ducked || !musicOn || livePaused || !q || !q.ready) return;
+    if (liveFollowing && liveDoc && !liveDoc.playing) return;
+    q.w.isPaused(paused => { if (paused && ducked && musicOn) q.w.play(); });
+  }, 1000);
   if (livePaused) return;                    // the admin paused everyone: don't start it again after a wish
   const p = curPlayer();
   if (!p || !p.ready) return;
