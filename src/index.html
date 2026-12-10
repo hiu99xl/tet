@@ -39,7 +39,7 @@ h1{font-size:clamp(30px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margi
 .lab{display:block;margin-top:8px;font-size:clamp(15px,1.6vw,20px);color:#ffe6c4;font-weight:500}
 .unit+.unit{border-left:1px solid rgba(255,208,90,.25)}
 .weeks{margin:clamp(16px,3vh,28px) 0 0;font-size:clamp(20px,2.4vw,30px);font-weight:700;color:#fff;line-height:1.2}
-.weeks b{color:var(--gold);font-weight:900;white-space:nowrap}
+.weeks b{color:var(--gold);font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hero.tet .weeks{display:none}
 .when{margin-top:clamp(24px,5vh,48px);font-size:clamp(17px,1.8vw,22px);color:#fff;max-width:60ch}
 .when strong{color:var(--gold);white-space:nowrap}
@@ -629,6 +629,30 @@ const setText = (id, v) => { v = String(v); if (shown[id] !== v){ shown[id] = v;
 const setHTML = (id, v) => { const k = '<' + id; if (shown[k] !== v){ shown[k] = v; $(id).innerHTML = v; } };
 let docTitle = '';
 const setTitle = v => { if (docTitle !== v){ docTitle = v; document.title = v; } };
+// 27 tháng Chạp: the usual day the Tết bonus is paid. Found from the lunar calendar, so it works every year
+const bonusCache = {};
+function bonusDay(cur){
+  if (bonusCache[cur.iso] == null){
+    bonusCache[cur.iso] = 0;
+    for (let i = 1; i <= 30; i++){
+      const t = cur.t - i * DAY, d = vn(t), l = LUNAR(d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear());
+      if (l.month === 12 && l.day === 27){ bonusCache[cur.iso] = t; break; }
+    }
+  }
+  return bonusCache[cur.iso];
+}
+function bonusLine(now, cur){
+  const b = bonusDay(cur), today = Math.floor((now + VN) / DAY);
+  const daysLeft = b ? Math.floor((b + VN) / DAY) - today : -1;
+  const d = vn(b), date = b ? ` (${d.getUTCDate()}/${d.getUTCMonth() + 1})` : '';
+  if (daysLeft > 0){                              // counts down to 00:00 of 27 Tết, by the second
+    const r = left(b - now);
+    return `Còn <b>${r.d} ngày ${p2(r.h)} giờ ${p2(r.m)} phút ${p2(r.s)} giây</b> nữa là có 13th: 27 Tết${date}`;
+  }
+  if (daysLeft === 0) return `Hôm nay <b>27 Tết</b>: ngày nhận thưởng Tết 🎉`;
+  const t = Math.ceil((cur.t - now) / DAY);   // after the bonus day: the last days before Tết
+  return `Thưởng Tết đã về, còn <b>${t} ngày</b> nữa là Tết`;
+}
 function tick(){
   const now = Date.now();
   const n = vn(now);
@@ -647,10 +671,7 @@ function tick(){
   } else {
     const l = left(cur.t - now);
     setText('d', l.d); setText('h', p2(l.h)); setText('m', p2(l.m)); setText('s', p2(l.s));
-    const wk = Math.floor(l.d / 7), rd = l.d % 7;
-    setHTML('weeks', wk > 0
-      ? `Còn <b>${wk} tuần${rd ? ` ${rd} ngày` : ''}</b> nữa là Tết`
-      : `Chưa tới một tuần nữa là Tết`);
+    setHTML('weeks', bonusLine(now, cur));
     setText('title', `Còn bao lâu nữa đến Tết ${cur.name} ${cur.y}`);
     setHTML('when', `Giao thừa lúc <strong>00:00, ${fmtDate(cur.t)}</strong> (giờ Việt Nam).` + (OFF[cur.iso] ? ` Công chức được nghỉ từ <strong>${fmtDate(at(OFF[cur.iso].from))}</strong> đến hết <strong>${fmtDate(at(OFF[cur.iso].to))}</strong>.` : ''));
     setTitle(`${l.d} ngày ${p2(l.h)}:${p2(l.m)}:${p2(l.s)} đến Tết`);
